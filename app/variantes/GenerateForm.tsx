@@ -39,9 +39,8 @@ function Chips<T extends string>({ label, all, value, onChange, names }: {
 }
 
 export default function GenerateForm(props: {
-  clipId: string; kind: 'broll' | 'talking'; hasPlan: boolean; defaultNiche: string; formats: string[];
+  clipId: string; kind: 'broll' | 'talking'; hasPlan: boolean; profileComplete: boolean; formats: string[];
 }) {
-  const [niche, setNiche] = useState(props.defaultNiche);
   const [description, setDescription] = useState('');
   const [formats, setFormats] = useState<string[]>(props.formats);
   const [colors, setColors] = useState<Color[]>([...COLORS]);
@@ -56,7 +55,7 @@ export default function GenerateForm(props: {
   const submit = () =>
     start(async () => {
       setMsg(null);
-      const r = await generateVariants({ clipId: props.clipId, niche, description, formats, colors, music, paces, subs, talkingMusic });
+      const r = await generateVariants({ clipId: props.clipId, description, formats, colors, music, paces, subs, talkingMusic });
       setMsg(r.ok ? { ok: true, text: `${r.created} variantes en cola. Se renderizan solas.` } : { ok: false, text: r.error });
     });
 
@@ -67,10 +66,11 @@ export default function GenerateForm(props: {
           ? 'Clip de fondo: quitamos su audio, ponemos música con licencia y una frase en formato de tendencia.'
           : 'Vídeo hablando: mantenemos tu voz y le ponemos subtítulos automáticos. Cambiamos el color, el estilo de subtítulo y, si quieres, música bajita de fondo.'}
       </p>
-      <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        <span className="eyebrow">De qué va tu cuenta</span>
-        <input className="input" value={niche} onChange={(e) => setNiche(e.target.value)} placeholder="Viajes low cost, fitness en casa…" maxLength={120} />
-      </label>
+      {!props.profileComplete && (
+        <p style={{ margin: 0, fontSize: 13, color: '#ffcf8a' }}>
+          Primero cuéntanos de qué van tus vídeos en <a href="/perfil" style={{ color: '#b6a6ff' }}>tu perfil</a>: las frases y los hashtags salen de ahí.
+        </p>
+      )}
       <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         <span className="eyebrow">Qué se ve en el clip (opcional)</span>
         <input className="input" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Caminando por el pasillo de un avión" maxLength={300} />
@@ -93,7 +93,7 @@ export default function GenerateForm(props: {
       )}
       {talkingMusic && !broll && <Chips label="Música" all={MUSIC_STYLES} value={music} onChange={setMusic} names={MUSIC_LABEL} />}
 
-      <button type="button" className="btn btn-primary" disabled={pending || !props.hasPlan || !niche.trim()} onClick={submit}>
+      <button type="button" className="btn btn-primary" disabled={pending || !props.hasPlan || !props.profileComplete} onClick={submit}>
         {pending ? 'Generando…' : 'Generar 10 variantes'}
       </button>
       {!props.hasPlan && <p className="muted" style={{ margin: 0, fontSize: 13 }}>Necesitas un plan activo para generar.</p>}

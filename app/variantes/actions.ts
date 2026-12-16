@@ -6,10 +6,10 @@ import { createAdminClient } from '@/utils/supabase/admin';
 import { generatePhrases, TREND_FORMATS } from '@/lib/ai/phrases';
 import { planVariants, COLORS, MUSIC_STYLES, PACES, SUB_STYLES, type Color, type MusicStyle, type Pace, type SubStyle } from '@/lib/variants';
 import { VARIANTS_PER_CLIP } from '@/lib/plan';
+import { isProfileComplete, type ContentProfile } from '@/lib/profile';
 
 export type GenerateInput = {
   clipId: string;
-  niche: string;
   description: string;
   formats: string[];
   colors: Color[];
@@ -29,16 +29,19 @@ export async function generateVariants(input: GenerateInput): Promise<GenerateRe
 
     const { data: profile } = await supabase
       .from('studio_profiles')
-      .select('plan, daily_limit')
+      .select('plan, daily_limit, content_description, topics, tone, audience')
       .eq('user_id', userId)
       .maybeSingle();
     if (!profile || profile.plan === 'none' || !profile.daily_limit) {
       return { ok: false, error: 'Activa un plan para generar variantes.' };
     }
+    if (!isProfileComplete(profile as ContentProfile)) {
+      return { ok: false, error: 'Completa antes tu perfil de contenido (de qué van tus vídeos).' };
+    }
 
     const { data: clip } = await supabase
       .from('studio_clips')
-      .select('id, kind, status, file_name')
+      .select('id, kind, status, file_name, idea:studio_ideas(title, hook, content)')
       .eq('id', input.clipId)
       .maybeSingle();
     if (!clip) return { ok: false, error: 'No encuentro ese clip.' };
@@ -57,10 +60,6 @@ export async function generateVariants(input: GenerateInput): Promise<GenerateRe
       return { ok: false, error: 'Has llegado al máximo de variantes por hoy. Mañana más.' };
     }
 
-    const niche = input.niche.trim().slice(0, 120);
-    if (!niche) return { ok: false, error: 'Dinos de qué va tu cuenta (nicho).' };
-    await supabase.from('studio_profiles').update({ niche }).eq('user_id', userId);
-
     const kind = clip.kind as 'broll' | 'talking';
     const plan = planVariants({
       kind,
@@ -73,9 +72,16 @@ export async function generateVariants(input: GenerateInput): Promise<GenerateRe
     });
 
     const formats = only(input.formats, TREND_FORMATS as readonly string[]);
+    // Si el vídeo hablando salió de una idea, el título y los hashtags salen de su guion.
+    const idea = (Array.isArray(clip.idea) ? clip.idea[0] : clip.idea) as
+      | { title: string; hook: string; content: { beats?: string[] } }
+      | null;
+    const script = idea ? [idea.hook, ...(idea.content?.beats ?? [])].join('\n') : undefined;
+
     const ai = await generatePhrases({
-      niche,
-      clipDescription: input.description.trim().slice(0, 300) || clip.file_name || 'clip',
+      profile: profile as ContentProfile,
+      script,
+      clipDescription: input.description.trim().slice(0, 300) || idea?.title || clip.file_name || 'clip',
       formats: formats.length ? formats : [...TREND_FORMATS],
       count: kind === 'broll' ? VARIANTS_PER_CLIP : 1,
       talking: kind === 'talking',

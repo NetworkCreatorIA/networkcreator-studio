@@ -2,6 +2,7 @@ import { createClient } from '@/utils/supabase/server';
 import { TREND_FORMATS } from '@/lib/ai/phrases';
 import GenerateForm from './GenerateForm';
 import Nav from '@/app/Nav';
+import { isProfileComplete, type ContentProfile } from '@/lib/profile';
 
 const STATUS: Record<string, string> = {
   queued: 'En cola',
@@ -15,7 +16,7 @@ const STATUS: Record<string, string> = {
 export default async function VariantesPage({ searchParams }: { searchParams: { clip?: string } }) {
   const supabase = await createClient();
   const [{ data: profile }, { data: clips }] = await Promise.all([
-    supabase.from('studio_profiles').select('plan, niche').maybeSingle(),
+    supabase.from('studio_profiles').select('plan, content_description, topics, tone').maybeSingle(),
     supabase
       .from('studio_clips')
       .select('id, kind, file_name, times_used')
@@ -76,7 +77,7 @@ export default async function VariantesPage({ searchParams }: { searchParams: { 
             clipId={selected.id}
             kind={selected.kind as 'broll' | 'talking'}
             hasPlan={!!profile && profile.plan !== 'none'}
-            defaultNiche={profile?.niche ?? ''}
+            profileComplete={isProfileComplete(profile as ContentProfile | null)}
             formats={[...TREND_FORMATS]}
           />
 

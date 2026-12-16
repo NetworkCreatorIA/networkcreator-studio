@@ -19,7 +19,7 @@ const KIND_LABEL: Record<Clip['kind'], string> = {
   unknown: 'Por clasificar',
 };
 
-export default async function BibliotecaPage() {
+export default async function BibliotecaPage({ searchParams }: { searchParams: { idea?: string } }) {
   const supabase = await createClient();
   const { data: claims } = await supabase.auth.getClaims();
   const userId = claims!.claims.sub as string;
@@ -35,6 +35,10 @@ export default async function BibliotecaPage() {
       .order('created_at', { ascending: false })
       .limit(200),
   ]);
+
+  const { data: idea } = searchParams.idea
+    ? await supabase.from('studio_ideas').select('id, hook').eq('id', searchParams.idea).neq('status', 'recorded').maybeSingle()
+    : { data: null };
 
   const list = (clips ?? []) as Clip[];
   const plan = ((profile?.plan as PlanId) ?? 'none') in PLANS ? ((profile?.plan as PlanId) ?? 'none') : 'none';
@@ -65,7 +69,7 @@ export default async function BibliotecaPage() {
         </p>
       </section>
 
-      <Uploader userId={userId} />
+      <Uploader userId={userId} idea={idea} />
 
       <section style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <h2 style={{ fontSize: 18 }}>

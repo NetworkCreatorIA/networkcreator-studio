@@ -29,6 +29,9 @@ con su cuenta de siempre. Todas las tablas nuevas llevan el prefijo `studio_`.
 - [x] Variantes: 10 por clip, lo más distintas posible (color, música, ritmo, frase)
 - [x] Hoy: reparte el límite diario entre las 9:00 y las 21:00 (Madrid), alternando clips
 - [x] Subtítulos automáticos en vídeos hablando (whisper.cpp local; palabra activa resaltada)
+- [x] Perfil de contenido (descripción de 30+ palabras, temáticas, tono): base de todo lo que genera la IA
+- [x] "Necesito ideas": 5 ganchos + guion por tanda (máx. 20 al día) → grabar → subir → subtítulos
+- [ ] Conectar Instagram para estudiar sus Reels (pendiente de la aprobación de Meta)
 - [ ] Librería de música con licencia (el worker la lee de `STUDIO_MUSIC_DIR/<estilo>/`)
 - [ ] Publicación automática en Instagram (fase 2)
 

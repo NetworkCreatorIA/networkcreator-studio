@@ -15,7 +15,7 @@ const OPTIONS: { kind: Kind; title: string; hint: string }[] = [
 
 const MAX_BYTES = 500 * 1024 * 1024;
 
-export default function Uploader({ userId }: { userId: string }) {
+export default function Uploader({ userId, idea }: { userId: string; idea?: { id: string; hook: string } | null }) {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [kind, setKind] = useState<Kind>('broll');
@@ -47,7 +47,7 @@ export default function Uploader({ userId }: { userId: string }) {
           errs.push(`${file.name}: ${up.error.message}`);
         } else {
           try {
-            await registerClip({ path, fileName: file.name, kind });
+            await registerClip({ path, fileName: file.name, kind: idea ? 'talking' : kind, ideaId: idea?.id });
           } catch (e) {
             errs.push(`${file.name}: ${e instanceof Error ? e.message : 'error al registrar'}`);
           }
@@ -59,7 +59,29 @@ export default function Uploader({ userId }: { userId: string }) {
     setErrors(errs);
     setProgress(null);
     if (input.current) input.current.value = '';
-    router.refresh();
+    if (idea && !errs.length) router.push('/variantes');
+    else router.refresh();
+  }
+
+  if (idea) {
+    return (
+      <section aria-label="Subir grabación" className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10, borderColor: '#7b5cff' }}>
+        <span className="eyebrow">Subir la grabación de esta idea</span>
+        <p style={{ margin: 0, fontFamily: 'Space Grotesk, sans-serif', fontWeight: 700 }}>“{idea.hook}”</p>
+        <p className="muted" style={{ margin: 0, fontSize: 13 }}>Se sube como vídeo hablando: mantenemos tu voz y le ponemos subtítulos.</p>
+        <button type="button" className="btn btn-primary" disabled={!!progress} onClick={() => input.current?.click()}>
+          Elegir vídeo
+        </button>
+        <input ref={input} type="file" accept="video/mp4,video/quicktime,video/webm" hidden onChange={(e) => upload(e.target.files)} />
+        {progress && <p role="status" style={{ margin: 0, fontSize: 14 }}>Subiendo…</p>}
+        {errors.length > 0 && (
+          <ul role="alert" style={{ margin: 0, paddingLeft: 18, color: '#ff8a8a', fontSize: 13 }}>
+            {errors.map((e) => <li key={e}>{e}</li>)}
+          </ul>
+        )}
+        <a href="/biblioteca" className="muted" style={{ fontSize: 13 }}>Cancelar</a>
+      </section>
+    );
   }
 
   return (
