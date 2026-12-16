@@ -10,7 +10,7 @@ test('los colores de la app son los mismos que pinta el worker', async () => {
   assert.deepEqual(w.ACCENTS, ACCENT_HEX);
   assert.deepEqual(w.INKS, INK_HEX);
   assert.deepEqual(Object.fromEntries(Object.entries(w.DISPLAY_FONTS).map(([k, v]) => [k, (v as { k: number }).k])), Object.fromEntries(Object.entries(FONT_SETS).map(([k, v]) => [k, v.big.k])));
-  for (const l of ['bloque', 'serif', 'caja', 'franja'] as const) for (const f of [undefined, 'gruesa', 'impacto', 'elegante', 'editorial', 'negra', 'cartel'] as const) {
+  for (const l of ['bloque', 'serif', 'caja', 'franja'] as const) for (const f of [undefined, 'gruesa', 'impacto', 'elegante', 'editorial', 'negra', 'nativa', 'cita', 'ancha'] as const) {
     assert.equal(resolveLayout(l, f), w.resolveLayout(l, f));
   }
 });

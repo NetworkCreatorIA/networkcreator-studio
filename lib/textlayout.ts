@@ -196,7 +196,7 @@ export function layoutText(opts: {
   // color de acento. Aparece fija desde el primer fotograma.
   if (isList(opts.text)) {
     const lines = wrapWords(words, 30, MAX_LINES, breaks);
-    const size = Math.round((lines.length > 7 ? 46 : 54) * scale);
+    const size = Math.max(MIN_TEXT, Math.round((lines.length > 7 ? 46 : 54) * scale));
     const lh = Math.round(size * 1.3);
     const h = lines.length * lh;
     let y = Math.round(top ? anchorY : anchorY - h / 2);
@@ -231,9 +231,9 @@ export function layoutText(opts: {
   if (layout === 'titular' && k >= 0) {
     // Formato A: frase pequeña + palabra de enlace en cursiva + palabra enorme.
     const link = k >= 1 && isStopWord(words[k - 1]) ? k - 1 : -1;
-    const small = Math.round(54 * scale);
+    const small = Math.max(MIN_TEXT, Math.round(54 * scale));
     const lhS = Math.round(small * 1.2);
-    const linkSize = Math.round(66 * scale);
+    const linkSize = Math.max(MIN_TEXT, Math.round(66 * scale));
     const lhL = Math.round(linkSize * 1.15);
     const big = Math.round(bigSize(words[k], 200 * scale, 120 * scale));
     const gap = 6;
@@ -254,7 +254,7 @@ export function layoutText(opts: {
   }
 
   // bloque / palabra (y titular sin palabra clave).
-  const small = Math.round(76 * scale);
+  const small = Math.max(MIN_TEXT, Math.round(76 * scale));
   const big = Math.round(bigSize(k >= 0 ? words[k] : '', 210 * scale, 120 * scale));
   const bl = wrapWords(k >= 0 ? words.slice(0, k) : words, 22, 3, breaks, 0);
   const al = wrapWords(k >= 0 ? words.slice(k + 1) : [], 22, 2, breaks, k + 1);
@@ -270,6 +270,9 @@ export function layoutText(opts: {
   stack(al, k + 1, y, small, lh, 'small');
   return out;
 }
+
+/** Ningún texto baja de 44 px en 1080×1920 (guía de tipografías, regla 5). */
+export const MIN_TEXT = 44;
 
 /** Subtítulos de los vídeos hablando: a la altura del pecho (más abajo si el vídeo lleva franja). */
 export const SUB_Y = 1060;

@@ -35,7 +35,7 @@ export type FontSet = {
   serifKey: Face;
   /** La palabra grande va en mayúsculas. */
   caps?: boolean;
-  /** Todo el texto en mayúsculas (cartel). */
+  /** Todo el texto en mayúsculas (ninguna lo usa ahora). */
   allCaps?: boolean;
   /** Fuerza la maquetación serif (la letra es la serif). */
   serifOnly?: boolean;
@@ -45,56 +45,79 @@ export type FontSet = {
 
 const INTER_SB: Face = { family: 'Inter', weight: 600, k: 1, win: 1.21, css: "'NC Inter', Inter, sans-serif" };
 const INTER_LINK: Face = { family: 'Inter', weight: 400, italic: true, k: 1, win: 1.21, css: "'NC Inter', Inter, sans-serif" };
+const INTER_XB: Face = { family: 'Inter', weight: 800, k: 0.88, win: 1.21, css: "'NC Inter', Inter, sans-serif" };
 const MONT_XB: Face = { family: 'Montserrat', weight: 800, k: 1, win: 1.379, css: "'NC Montserrat', Montserrat, sans-serif" };
 const ISERIF: Face = { family: 'Instrument Serif', weight: 400, k: 1, win: 1.3, css: "'NC Serif', 'Instrument Serif', serif" };
 const ISERIF_I: Face = { ...ISERIF, italic: true };
 
-const base = { small: INTER_SB, link: INTER_LINK, serif: ISERIF, serifKey: ISERIF_I };
+/** Una letra: familia, peso, factor y la familia CSS de la vista previa. */
+const face = (family: string, weight: number, k: number, win: number, css: string, italic = false): Face =>
+  ({ family, weight, k, win, css: `'${css}', '${family}', sans-serif`, ...(italic ? { italic } : {}) });
+
+// Como mucho 2 familias por vídeo: si la pequeña no es Inter, la palabra de
+// enlace va en la misma pequeña en cursiva (libass la inclina si no hay cursiva).
+const sans = (label: string, small: Face, big: Face, extra: Partial<FontSet> = {}): FontSet => ({
+  label, small, big, link: small === INTER_SB ? INTER_LINK : { ...small, italic: true }, serif: ISERIF, serifKey: ISERIF_I, ...extra,
+});
+// Serif: la frase en serif; los subtítulos de los hablados, en Inter (2 familias).
+const serifSet = (label: string, serif: Face, serifKey: Face): FontSet => ({
+  label, small: INTER_SB, link: INTER_LINK, big: INTER_XB, serif, serifKey, serifOnly: true,
+});
+
+// Factores medidos con fontTools (ojo de la letra igual que la base y sin pasar
+// del ancho que admite cada maquetación). Lista: Mi estilo/top-25-tipografias.
+const TIKTOK_SB = face('TikTok Sans', 600, 1.11, 1.36, 'NC TikTok');
+const POPPINS_SB = face('Poppins', 600, 1.43, 1.762, 'NC Poppins');
+const DMSANS_SB = face('DM Sans', 600, 1.09, 1.322, 'NC DM Sans');
+const JAKARTA_SB = face('Plus Jakarta Sans', 600, 1.3, 1.652, 'NC Jakarta');
+const MANROPE_SB = face('Manrope', 600, 1.14, 1.366, 'NC Manrope');
 
 export const FONT_SETS = {
+  // ── Las 7 de siempre (≈ 80 % de los vídeos) ──
   // Base de la guía: Inter SemiBold pequeño + Montserrat ExtraBold grande.
-  gruesa: { label: 'Gruesa', ...base, big: MONT_XB },
-  // Estilo 3 · «Mayúsculas con brillo»: Montserrat Black, la clave en mayúsculas.
-  negra: {
-    label: 'Negra', ...base, caps: true,
-    big: { family: 'Montserrat', weight: 900, k: 1, win: 1.562, css: "'NC Montserrat', Montserrat, sans-serif" },
-  },
-  // Estilo 2 · «Palabra a palabra»: Poppins, redonda y amable.
-  redonda: {
-    label: 'Redonda', ...base, perWord: true,
-    big: { family: 'Poppins', weight: 700, k: 1.24, win: 1.762, css: "'NC Poppins', Poppins, sans-serif" },
-    small: { family: 'Poppins', weight: 600, k: 1.43, win: 1.762, css: "'NC Poppins', Poppins, sans-serif" },
-  },
-  // Estilo 4 · «Tres niveles»: Inter Display grande y enlace en serif cursiva.
-  display: {
-    label: 'Display', ...base,
-    big: { family: 'Inter Display', weight: 700, k: 0.87, win: 1.21, css: "'NC Inter Display', 'Inter Display', Inter, sans-serif" },
-    link: { ...ISERIF_I, k: 1.15 },
-  },
-  // Estilo 1 · «Limpio»: Instrument Sans pequeño (el «Classic» de Instagram) e Inter gruesa.
-  limpia: {
-    label: 'Limpia', ...base,
-    big: { family: 'Inter', weight: 800, k: 0.88, win: 1.21, css: "'NC Inter', Inter, sans-serif" },
-    small: { family: 'Instrument Sans', weight: 600, k: 1.18, win: 1.336, css: "'NC Instrument Sans', 'Instrument Sans', sans-serif" },
-  },
-  impacto: {
-    label: 'Impacto', ...base,
-    big: { family: 'Anton', weight: 400, k: 1.25, win: 1.733, css: "'NC Anton', Anton, sans-serif" },
-  },
-  // Cartel: frases de póster muy cortas, todo en mayúsculas (Bebas Neue).
-  cartel: {
-    label: 'Cartel', ...base, caps: true, allCaps: true,
-    big: { family: 'Bebas Neue', weight: 400, k: 1.15, win: 1.3, css: "'NC Bebas', 'Bebas Neue', sans-serif" },
-    small: { family: 'Bebas Neue', weight: 400, k: 1.6, win: 1.3, css: "'NC Bebas', 'Bebas Neue', sans-serif" },
-  },
+  gruesa: sans('Gruesa', INTER_SB, MONT_XB),
+  // «Mayúsculas con brillo»: Montserrat Black, la clave en mayúsculas.
+  negra: sans('Negra', INTER_SB, face('Montserrat', 900, 1, 1.562, 'NC Montserrat'), { caps: true }),
+  // TikTok Sans: el subtítulo «nativo» (el del vídeo de 180 k).
+  nativa: sans('Nativa', TIKTOK_SB, face('TikTok Sans', 800, 1, 1.36, 'NC TikTok')),
+  // «Palabra a palabra»: Poppins; en los hablados, una palabra cada vez.
+  redonda: sans('Redonda', POPPINS_SB, face('Poppins', 700, 1.24, 1.762, 'NC Poppins'), { perWord: true }),
+  // Anton: ganchos en mayúsculas de alta energía.
+  impacto: sans('Impacto', INTER_SB, face('Anton', 400, 1, 1.733, 'NC Anton'), { caps: true }),
+  // «Tres niveles»: Inter Display grande y enlace en Instrument Serif cursiva.
+  display: sans('Display', INTER_SB, face('Inter Display', 700, 0.87, 1.21, 'NC Inter Display'), { link: { ...ISERIF_I, k: 1.15 } }),
   // Serif fina tipo Edits (Instrument Serif; la clave en cursiva).
-  elegante: { label: 'Elegante', ...base, big: MONT_XB, serifOnly: true },
-  // Estilo 5 · «Editorial»: Playfair Display Medium y la clave en Bold Italic.
-  editorial: {
-    label: 'Editorial', ...base, big: MONT_XB, serifOnly: true,
-    serif: { family: 'Playfair Display', weight: 500, k: 1.07, win: 1.41, css: "'NC Playfair', 'Playfair Display', serif" },
-    serifKey: { family: 'Playfair Display', weight: 700, italic: true, k: 1.07, win: 1.41, css: "'NC Playfair', 'Playfair Display', serif" },
-  },
+  elegante: serifSet('Elegante', ISERIF, ISERIF_I),
+  // Editorial: Playfair Display Medium y la clave en Bold Italic.
+  editorial: serifSet('Editorial',
+    face('Playfair Display', 500, 1.07, 1.41, 'NC Playfair'),
+    face('Playfair Display', 700, 1.07, 1.41, 'NC Playfair', true)),
+
+  // ── Alternativas para variar (≈ 20 %) ──
+  limpia: sans('Limpia', DMSANS_SB, face('DM Sans', 800, 1.03, 1.322, 'NC DM Sans')),
+  premium: sans('Premium', JAKARTA_SB, face('Plus Jakarta Sans', 800, 1.19, 1.652, 'NC Jakarta')),
+  espartana: sans('Espartana', INTER_SB, face('League Spartan', 800, 1, 1.49, 'NC Spartan'), { caps: true }),
+  contundente: sans('Contundente', INTER_SB, face('Archivo Black', 400, 1, 1.347, 'NC Archivo Black')),
+  moderna: sans('Moderna', INTER_SB, face('Bricolage Grotesque', 800, 1.16, 1.56, 'NC Bricolage')),
+  cifras: sans('Cifras', MANROPE_SB, face('Outfit', 700, 1.02, 1.26, 'NC Outfit')),
+  tecno: sans('Tecno', INTER_SB, face('Space Grotesk', 600, 1.17, 1.442, 'NC Space Grotesk')),
+  pantalla: sans('Pantalla', INTER_SB, face('Sora', 600, 1.13, 1.54, 'NC Sora')),
+  condensada: sans('Condensada', INTER_SB, face('Oswald', 600, 1, 1.702, 'NC Oswald'), { caps: true }),
+  lujo: sans('Lujo', INTER_SB, face('Bodoni Moda', 700, 0.92, 1.525, 'NC Bodoni'), { caps: true }),
+  atrevida: sans('Atrevida', INTER_SB, face('Syne', 800, 0.86, 1.45, 'NC Syne')),
+  ancha: sans('Ancha', INTER_SB, face('Unbounded', 800, 1, 1.548, 'NC Unbounded')),
+  fuerte: serifSet('Serif fuerte',
+    face('DM Serif Display', 400, 0.93, 1.371, 'NC DM Serif'),
+    face('DM Serif Display', 400, 0.93, 1.371, 'NC DM Serif', true)),
+  calida: serifSet('Cálida',
+    face('Fraunces', 500, 0.94, 1.474, 'NC Fraunces'),
+    face('Fraunces', 600, 0.94, 1.474, 'NC Fraunces', true)),
+  cita: serifSet('Cita',
+    face('Cormorant Garamond', 600, 1.21, 1.38, 'NC Cormorant', true),
+    face('Cormorant Garamond', 700, 1.21, 1.38, 'NC Cormorant', true)),
+  libro: serifSet('Libro',
+    face('EB Garamond', 500, 1.13, 1.437, 'NC Garamond'),
+    face('EB Garamond', 500, 1.13, 1.437, 'NC Garamond', true)),
 } satisfies Record<string, FontSet>;
 
 export type FontKey = keyof typeof FONT_SETS;
@@ -108,18 +131,22 @@ export const upper = (t: string, on: boolean | undefined) => (on ? t.toLocaleUpp
 /** Tamaño en px de CSS de un texto que en el .ass mide `size`. */
 export const cssSize = (size: number, f: Face) => (size * f.k) / f.win;
 
+// Rotación: 8 de cada 10 vídeos con las de siempre y 2 con una alternativa.
+const BASE_BROLL: FontKey[] = ['gruesa', 'nativa', 'negra', 'redonda', 'impacto', 'display', 'gruesa', 'nativa'];
+const BASE_TALK: FontKey[] = ['gruesa', 'nativa', 'negra', 'redonda', 'display', 'gruesa', 'nativa', 'negra'];
+const ALT: FontKey[] = ['limpia', 'premium', 'espartana', 'contundente', 'moderna', 'cifras', 'tecno', 'pantalla', 'condensada', 'lujo', 'atrevida', 'ancha'];
+const SERIF_ALT: FontKey[] = ['fuerte', 'calida', 'cita', 'libro'];
+
 /**
- * Letra de un vídeo que nadie ha elegido: rota entre los estilos de la guía
- * (uno por vídeo, nunca mezclados). h: número estable de la variante.
- * Serif: Instrument Serif dos de cada tres, Playfair una. Cartel (Bebas) solo
- * con frases de póster de 2-4 palabras y como mucho 1 de cada 10.
+ * Letra de un vídeo que nadie ha elegido: uno por vídeo, nunca mezclados.
+ * h: número estable de la variante. Serif solo con la maquetación serif.
+ * Las alternativas tocan ≈ 2 de cada 10 (cada una, < 1 de cada 20).
  */
-export function autoFont({ h, kind, layout, words = 0 }: { h: number; kind: 'broll' | 'talking'; layout: string; words?: number }): FontKey {
-  if (layout === 'serif') return h % 3 === 2 ? 'editorial' : 'elegante';
-  const poster = kind === 'broll' && words >= 2 && words <= 4 && layout !== 'franja';
-  if (poster && h % 10 === 7) return 'cartel';
-  const bag: FontKey[] = kind === 'talking'
-    ? ['gruesa', 'negra', 'redonda', 'gruesa', 'display', 'negra', 'redonda', 'limpia', 'display', 'gruesa']
-    : ['gruesa', 'display', 'limpia', 'negra', 'gruesa', 'redonda', 'display', 'limpia', 'impacto', 'gruesa'];
-  return bag[Math.floor(h / 10) % bag.length];
+export function autoFont({ h, kind, layout }: { h: number; kind: 'broll' | 'talking'; layout: string; words?: number }): FontKey {
+  const alt = h % 10 >= 8;
+  const n = Math.floor(h / 10);
+  const pick = (list: FontKey[]) => list[n % list.length];
+  if (layout === 'serif') return alt ? pick(SERIF_ALT) : n % 3 === 2 ? 'editorial' : 'elegante';
+  if (alt) return pick(ALT);
+  return pick(kind === 'talking' ? BASE_TALK : BASE_BROLL);
 }

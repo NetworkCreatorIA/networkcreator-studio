@@ -119,7 +119,7 @@ export function stylesFor(ink = INKS.blanco, font = 'gruesa') {
     // Palabra grande / titular.
     `Style: Big,${F.family},140,${c},${c},${halo},${shadow},${F.weight},${F.italic ? 1 : 0},0,0,100,100,0,0,1,${dark ? 3 : 2},3,5,0,0,0,1`,
     // Serif: sombra suave, sin contorno duro.
-    `Style: Serif,${R.family},120,${c},${c},${dark ? '&H60FFFFFF' : '&HB4000000'},${shadow},${R.weight},0,0,0,${sc(R)},0,0,1,${dark ? 2.5 : 1.5},2,5,0,0,0,1`,
+    `Style: Serif,${R.family},120,${c},${c},${dark ? '&H60FFFFFF' : '&HB4000000'},${shadow},${R.weight},${R.italic ? 1 : 0},0,0,${sc(R)},0,0,1,${dark ? 2.5 : 1.5},2,5,0,0,0,1`,
     // Palabra de enlace del formato A: fina en cursiva.
     `Style: Link,${L.family},60,${c},${c},${halo},${shadow},${L.weight},${L.italic ? 1 : 0},0,0,${sc(L)},0,0,1,${dark ? 3 : 2},2,5,0,0,0,1`,
     // Título de la franja negra (formato B): siempre claro, el fondo es negro.
@@ -184,7 +184,7 @@ export function textEvents({ text, keyword, accent = ACCENTS.amarillo, ink = INK
   const up = (t) => upper(t, set.allCaps);
   const sk = set.serifKey;
   const keyOn = `\\i${sk.italic ? 1 : 0}${sk.weight !== set.serif.weight ? `\\b${sk.weight}` : ''}`;
-  const keyOff = `\\i0${sk.weight !== set.serif.weight ? `\\b${set.serif.weight}` : ''}`;
+  const keyOff = `\\i${set.serif.italic ? 1 : 0}${sk.weight !== set.serif.weight ? `\\b${set.serif.weight}` : ''}`;
   const base = assColor(ink.toUpperCase() === INKS.negro && lay === 'franja' ? INKS.blanco : ink);
   const typing = lay === 'palabra';
   const ev = [];

@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
-  BAND_H, ACCENTS, INKS, DISPLAY_FONTS, FONT_KEYS, autoFont, resolveLayout, stylesFor, assColor, brollAss, talkingAss, textEvents, keywordIndex, pickKeyword, planKeywords, bigSize, zoomExpr, lookFor, LAYOUTS,
+  BAND_H, ACCENTS, INKS, DISPLAY_FONTS, FONT_KEYS, FONT_SETS, autoFont, resolveLayout, stylesFor, assColor, brollAss, talkingAss, textEvents, keywordIndex, pickKeyword, planKeywords, bigSize, zoomExpr, lookFor, LAYOUTS,
 } from './style.mjs';
 import { chunkWords } from './subtitles.mjs';
 import { renderVariant, run } from './render.mjs';
@@ -126,7 +126,7 @@ test('letra elegida: titulares en esa fuente, Anton compensada y elegante = seri
   assert.equal(lookFor('v1', { layout: 'bloque', font: 'elegante' }, 'broll').layout, 'serif');
   assert.equal(lookFor('v1', { font: 'comic sans' }, 'broll').font, lookFor('v1', {}, 'broll').font);
   assert.match(stylesFor(INKS.blanco, 'impacto').join('\n'), /Style: Big,Anton,140,.*?,400,/);
-  assert.match(stylesFor(INKS.blanco, 'limpia').join('\n'), /Style: Big,Inter,140,.*?,800,/);
+  assert.match(stylesFor(INKS.blanco, 'limpia').join('\n'), /Style: Big,DM Sans,140,.*?,800,/);
   const gruesa = brollAss({ text: 'Nadie te dice que la constancia gana', layout: 'titular', durationS: 4 });
   const anton = brollAss({ text: 'Nadie te dice que la constancia gana', layout: 'titular', font: 'impacto', durationS: 4 });
   const fs = (ass) => Number(/Dialogue: 1,[^\n]*?,Big,[^\n]*?\\fs(\d+)/.exec(ass)[1]);
@@ -223,26 +223,41 @@ test('letras de la guía: rotan entre vídeos y cada una se pinta como dice', ()
   assert.ok(seen.size >= 3, [...seen].join(','));
   for (let h = 0; h < 200; h++) {
     const f = autoFont({ h, kind: 'broll', layout: 'titular', words: 8 });
-    assert.ok(!['elegante', 'editorial', 'cartel'].includes(f));
-    assert.ok(['elegante', 'editorial'].includes(autoFont({ h, kind: 'talking', layout: 'serif' })));
+    assert.ok(!['elegante', 'editorial', 'fuerte', 'calida', 'cita', 'libro'].includes(f));
+    assert.ok(['elegante', 'editorial', 'fuerte', 'calida', 'cita', 'libro'].includes(autoFont({ h, kind: 'talking', layout: 'serif' })));
   }
-  const carteles = Array.from({ length: 100 }, (_, h) => autoFont({ h, kind: 'broll', layout: 'bloque', words: 3 })).filter((f) => f === 'cartel').length;
-  assert.ok(carteles > 0 && carteles <= 10);
+  // Las 7 de siempre ≈ 80 %; cada alternativa, menos de 1 de cada 20.
+  const counts = {};
+  for (let h = 0; h < 1000; h++) { const f = autoFont({ h, kind: 'broll', layout: 'bloque' }); counts[f] = (counts[f] ?? 0) + 1; }
+  const classic = ['gruesa', 'negra', 'nativa', 'redonda', 'impacto', 'display'].reduce((n, k) => n + (counts[k] ?? 0), 0);
+  assert.ok(classic >= 750 && classic <= 850, String(classic));
+  for (const k of ['limpia', 'premium', 'espartana', 'contundente', 'moderna', 'cifras', 'tecno', 'pantalla', 'condensada', 'lujo', 'atrevida', 'ancha']) {
+    assert.ok((counts[k] ?? 0) > 0 && counts[k] < 50, `${k}: ${counts[k]}`);
+  }
+  // Máximo 2 familias por vídeo (sin contar la serif, que solo sale con su maquetación).
+  for (const [k, s] of Object.entries(FONT_SETS)) {
+    const fams = new Set(s.serifOnly ? [s.small.family, s.serif.family, s.serifKey.family] : [s.small.family, s.big.family, s.link.family]);
+    if (k !== 'display') assert.ok(fams.size <= 2, `${k}: ${[...fams]}`);
+  }
   // Negra: Montserrat Black y la palabra grande en mayúsculas.
   const negra = brollAss({ text: 'Nadie te dice que la constancia gana', layout: 'titular', font: 'negra', durationS: 4 });
   assert.match(negra, /Style: Big,Montserrat,140,.*?,900,/);
   assert.match(negra, /CONSTANCIA/);
   assert.match(negra, /nadie te dice/i);
-  // Cartel: todo en mayúsculas, Bebas Neue.
-  const cartel = brollAss({ text: 'Hazlo hoy', layout: 'bloque', font: 'cartel', durationS: 4 });
-  assert.match(cartel, /Style: Small,Bebas Neue,/);
-  assert.doesNotMatch(cartel.split('[Events]')[1], /\}[a-záéíóú]/);
   // Editorial: Playfair, la clave en Bold Italic.
   const ed = brollAss({ text: 'Tu rutina decide tu año', layout: 'serif', font: 'editorial', durationS: 4 });
   assert.match(ed, /Style: Serif,Playfair Display,120,.*?,500,0,0,0,107,107,/);
   assert.match(ed, /\\i1\\b700\\1c/);
-  // Limpia: el texto pequeño en Instrument Sans, igualado con la escala del estilo.
-  assert.match(stylesFor(INKS.blanco, 'limpia').join('\n'), /Style: Small,Instrument Sans,60,.*?,600,0,0,0,118,118,/);
+  // Limpia: DM Sans; el enlace, en la misma letra en cursiva (2 familias).
+  const limpia = stylesFor(INKS.blanco, 'limpia').join('\n');
+  assert.match(limpia, /Style: Small,DM Sans,60,.*?,600,0,0,0,109,109,/);
+  assert.match(limpia, /Style: Link,DM Sans,60,.*?,600,1,/);
+  // Nativa: TikTok Sans en los subtítulos.
+  assert.match(stylesFor(INKS.blanco, 'nativa').join('\n'), /Style: Small,TikTok Sans,60,.*?,600,0,/);
+  // Cita: Cormorant en cursiva también fuera de la clave.
+  const cita = brollAss({ text: 'Tu rutina decide tu año', layout: 'serif', font: 'cita', durationS: 4 });
+  assert.match(cita, /Style: Serif,Cormorant Garamond,120,.*?,600,1,/);
+  assert.doesNotMatch(cita.split('[Events]')[1], /\\i0/);
 });
 
 test('redonda: en los vídeos hablando, los subtítulos salen palabra a palabra', () => {

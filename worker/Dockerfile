@@ -54,9 +54,9 @@ COPY lib/transcript.ts lib/overlays.ts lib/cuts.ts lib/textlayout.ts lib/takes.t
 COPY --from=deps /app/worker/node_modules ./worker/node_modules
 COPY worker/package.json worker/index.mjs worker/render.mjs worker/classify.mjs worker/subtitles.mjs worker/music.mjs worker/style.mjs worker/placement.mjs worker/faces.mjs worker/sfx.mjs worker/takes.mjs ./worker/
 COPY worker/models ./worker/models
-# Fuentes de la marca (OFL, lib/fonts.ts): Montserrat ExtraBold y Black, Instrument
-# Serif y Sans, Anton, Bebas Neue, Poppins, Playfair e Inter ExtraBold. Inter e Inter
-# Display vienen de fonts-inter.
+# Fuentes de la marca (OFL, lib/fonts.ts): el top 25 de Mi estilo/top-25-tipografias
+# (Montserrat, TikTok Sans, Poppins, Anton, Instrument Serif, Playfair y las
+# alternativas). Inter e Inter Display vienen de fonts-inter.
 COPY worker/fonts ./worker/fonts
 # Efectos de sonido: CC0 (worker/sfx) y Pixabay. Los de Pixabay, SOLO dentro del
 # render, en el servidor: no se suben a ningún bucket ni se enseñan en la app.
@@ -79,8 +79,30 @@ RUN node -e "await import('/app/worker/style.mjs'); await import('/app/worker/cl
  && fc-match --format='%{family[0]} %{weight}' 'Poppins:weight=200' | grep -q '^Poppins 200' \
  && fc-match --format='%{family[0]} %{weight}' 'Poppins:weight=180' | grep -q '^Poppins 180' \
  && fc-match --format='%{family[0]} %{weight}' 'Inter Display:weight=200' | grep -q '^Inter Display 200' \
- && fc-match --format='%{family[0]}' 'Instrument Sans:weight=180' | grep -q '^Instrument Sans' \
- && fc-match --format='%{family[0]}' 'Bebas Neue' | grep -q '^Bebas Neue' \
+ && fc-match --format='%{family[0]} %{weight} %{slant}' 'TikTok Sans:weight=180' | grep -q '^TikTok Sans 180' \
+ && fc-match --format='%{family[0]} %{weight} %{slant}' 'TikTok Sans:weight=205' | grep -q '^TikTok Sans 205' \
+ && fc-match --format='%{family[0]} %{weight} %{slant}' 'DM Sans:weight=180' | grep -q '^DM Sans 180' \
+ && fc-match --format='%{family[0]} %{weight} %{slant}' 'DM Sans:weight=205' | grep -q '^DM Sans 205' \
+ && fc-match --format='%{family[0]} %{weight} %{slant}' 'Plus Jakarta Sans:weight=180' | grep -q '^Plus Jakarta Sans 180' \
+ && fc-match --format='%{family[0]} %{weight} %{slant}' 'Plus Jakarta Sans:weight=205' | grep -q '^Plus Jakarta Sans 205' \
+ && fc-match --format='%{family[0]} %{weight} %{slant}' 'League Spartan:weight=205' | grep -q '^League Spartan 205' \
+ && fc-match --format='%{family[0]} %{weight} %{slant}' 'Archivo Black' | grep -q '^Archivo Black' \
+ && fc-match --format='%{family[0]} %{weight} %{slant}' 'Bricolage Grotesque:weight=205' | grep -q '^Bricolage Grotesque 205' \
+ && fc-match --format='%{family[0]} %{weight} %{slant}' 'Outfit:weight=200' | grep -q '^Outfit 200' \
+ && fc-match --format='%{family[0]} %{weight} %{slant}' 'Manrope:weight=180' | grep -q '^Manrope 180' \
+ && fc-match --format='%{family[0]} %{weight} %{slant}' 'Space Grotesk:weight=180' | grep -q '^Space Grotesk 180' \
+ && fc-match --format='%{family[0]} %{weight} %{slant}' 'Sora:weight=180' | grep -q '^Sora 180' \
+ && fc-match --format='%{family[0]} %{weight} %{slant}' 'Oswald:weight=180' | grep -q '^Oswald 180' \
+ && fc-match --format='%{family[0]} %{weight} %{slant}' 'Bodoni Moda:weight=200' | grep -q '^Bodoni Moda 200' \
+ && fc-match --format='%{family[0]} %{weight} %{slant}' 'Syne:weight=205' | grep -q '^Syne 205' \
+ && fc-match --format='%{family[0]} %{weight} %{slant}' 'Unbounded:weight=205' | grep -q '^Unbounded 205' \
+ && fc-match --format='%{family[0]} %{weight} %{slant}' 'DM Serif Display:italic' | grep -q '^DM Serif Display 80 100' \
+ && fc-match --format='%{family[0]} %{weight} %{slant}' 'Fraunces:weight=100' | grep -q '^Fraunces 100 0' \
+ && fc-match --format='%{family[0]} %{weight} %{slant}' 'Fraunces:weight=180:italic' | grep -q '^Fraunces 180 100' \
+ && fc-match --format='%{family[0]} %{weight} %{slant}' 'Cormorant Garamond:weight=180:italic' | grep -q '^Cormorant Garamond 180 100' \
+ && fc-match --format='%{family[0]} %{weight} %{slant}' 'Cormorant Garamond:weight=200:italic' | grep -q '^Cormorant Garamond 200 100' \
+ && fc-match --format='%{family[0]} %{weight} %{slant}' 'EB Garamond:weight=100' | grep -q '^EB Garamond 100 0' \
+ && fc-match --format='%{family[0]} %{weight} %{slant}' 'EB Garamond:weight=100:italic' | grep -q '^EB Garamond 100 100' \
  && fc-match --format='%{family[0]} %{weight}' 'Playfair Display:weight=100' | grep -q '^Playfair Display 100' \
  && fc-match --format='%{family[0]} %{slant}' 'Playfair Display:weight=200:italic' | grep -q '^Playfair Display 100' \
  && fc-match --format='%{family[0]} %{weight}' 'Inter:weight=205' | grep -q '^Inter 205' \
