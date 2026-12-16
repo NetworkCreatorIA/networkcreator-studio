@@ -1,0 +1,1139 @@
+{
+ "teclado": [
+  {
+   "file": "teclado/teclado-01.mp3",
+   "lufs": -25.4,
+   "dur": 2.5
+  },
+  {
+   "file": "teclado/teclado-02.mp3",
+   "lufs": -24.3,
+   "dur": 2.5
+  },
+  {
+   "file": "teclado/teclado-03.mp3",
+   "lufs": -24.7,
+   "dur": 0.4
+  },
+  {
+   "file": "teclado/teclado-04.mp3",
+   "lufs": -21.0,
+   "dur": 0.49
+  },
+  {
+   "file": "teclado/teclado-05.mp3",
+   "lufs": -22.3,
+   "dur": 0.32
+  },
+  {
+   "file": "teclado/teclado-06.mp3",
+   "lufs": -18.2,
+   "dur": 0.26
+  },
+  {
+   "file": "teclado/teclado-07.mp3",
+   "lufs": -17.1,
+   "dur": 2.5
+  },
+  {
+   "file": "teclado/teclado-08.mp3",
+   "lufs": -18.4,
+   "dur": 0.27
+  }
+ ],
+ "tecla-suelta": [
+  {
+   "file": "tecla-suelta/tecla-suelta-01.mp3",
+   "lufs": -29.3,
+   "dur": 0.12
+  },
+  {
+   "file": "tecla-suelta/tecla-suelta-02.mp3",
+   "lufs": -29.0,
+   "dur": 0.13
+  },
+  {
+   "file": "tecla-suelta/tecla-suelta-03.mp3",
+   "lufs": -27.5,
+   "dur": 0.15
+  },
+  {
+   "file": "tecla-suelta/tecla-suelta-04.mp3",
+   "lufs": -24.5,
+   "dur": 0.2
+  },
+  {
+   "file": "tecla-suelta/tecla-suelta-05.mp3",
+   "lufs": -24.9,
+   "dur": 0.17
+  },
+  {
+   "file": "tecla-suelta/tecla-suelta-06.mp3",
+   "lufs": -29.0,
+   "dur": 0.15
+  },
+  {
+   "file": "tecla-suelta/tecla-suelta-07.mp3",
+   "lufs": -18.5,
+   "dur": 0.22
+  },
+  {
+   "file": "tecla-suelta/tecla-suelta-08.mp3",
+   "lufs": -25.5,
+   "dur": 0.35
+  },
+  {
+   "file": "tecla-suelta/tecla-suelta-09.mp3",
+   "lufs": -26.3,
+   "dur": 0.31
+  }
+ ],
+ "clic": [
+  {
+   "file": "clic/clic-01.mp3",
+   "lufs": -23.5,
+   "dur": 0.33
+  },
+  {
+   "file": "clic/clic-02.mp3",
+   "lufs": -28.2,
+   "dur": 0.32
+  },
+  {
+   "file": "clic/clic-03.mp3",
+   "lufs": -23.8,
+   "dur": 0.17
+  },
+  {
+   "file": "clic/clic-04.mp3",
+   "lufs": -14.4,
+   "dur": 0.13
+  },
+  {
+   "file": "clic/clic-05.mp3",
+   "lufs": -21.2,
+   "dur": 0.08
+  },
+  {
+   "file": "clic/clic-06.mp3",
+   "lufs": -7.2,
+   "dur": 0.48
+  },
+  {
+   "file": "clic/clic-07.mp3",
+   "lufs": -26.9,
+   "dur": 0.12
+  },
+  {
+   "file": "clic/clic-08.mp3",
+   "lufs": -22.8,
+   "dur": 0.33
+  },
+  {
+   "file": "clic/clic-09.mp3",
+   "lufs": -27.5,
+   "dur": 0.18
+  },
+  {
+   "file": "clic/clic-10.mp3",
+   "lufs": -18.5,
+   "dur": 0.22
+  },
+  {
+   "file": "clic/clic-11.mp3",
+   "lufs": -16.5,
+   "dur": 0.08
+  },
+  {
+   "file": "clic/synth-uiclick.mp3",
+   "lufs": -17.9,
+   "dur": 0.33
+  }
+ ],
+ "pop": [
+  {
+   "file": "pop/pop-01.mp3",
+   "lufs": -19.8,
+   "dur": 0.12
+  },
+  {
+   "file": "pop/pop-02.mp3",
+   "lufs": -21.0,
+   "dur": 0.12
+  },
+  {
+   "file": "pop/pop-03.mp3",
+   "lufs": -17.8,
+   "dur": 0.12
+  },
+  {
+   "file": "pop/pop-04.mp3",
+   "lufs": -24.0,
+   "dur": 0.15
+  },
+  {
+   "file": "pop/pop-05.mp3",
+   "lufs": -26.9,
+   "dur": 0.19
+  },
+  {
+   "file": "pop/pop-06.mp3",
+   "lufs": -19.4,
+   "dur": 0.49
+  },
+  {
+   "file": "pop/pop-07.mp3",
+   "lufs": -11.2,
+   "dur": 0.87
+  },
+  {
+   "file": "pop/pop-08.mp3",
+   "lufs": -16.7,
+   "dur": 0.47
+  },
+  {
+   "file": "pop/pop-09.mp3",
+   "lufs": -22.8,
+   "dur": 0.14
+  },
+  {
+   "file": "pop/pop-10.mp3",
+   "lufs": -22.8,
+   "dur": 0.24
+  },
+  {
+   "file": "pop/pop-11.mp3",
+   "lufs": -21.2,
+   "dur": 0.11
+  },
+  {
+   "file": "pop/pop-12.mp3",
+   "lufs": -22.2,
+   "dur": 0.23
+  }
+ ],
+ "whoosh": [
+  {
+   "file": "whoosh/whoosh-01.mp3",
+   "lufs": -15.6,
+   "dur": 0.49
+  },
+  {
+   "file": "whoosh/whoosh-02.mp3",
+   "lufs": -21.4,
+   "dur": 0.42
+  },
+  {
+   "file": "whoosh/whoosh-03.mp3",
+   "lufs": -20.5,
+   "dur": 2.34
+  },
+  {
+   "file": "whoosh/whoosh-04.mp3",
+   "lufs": -13.9,
+   "dur": 0.79
+  },
+  {
+   "file": "whoosh/whoosh-05.mp3",
+   "lufs": -20.4,
+   "dur": 0.42
+  },
+  {
+   "file": "whoosh/whoosh-06.mp3",
+   "lufs": -24.6,
+   "dur": 0.19
+  },
+  {
+   "file": "whoosh/whoosh-07.mp3",
+   "lufs": -18.6,
+   "dur": 0.32
+  },
+  {
+   "file": "whoosh/whoosh-08.mp3",
+   "lufs": -18.9,
+   "dur": 0.33
+  },
+  {
+   "file": "whoosh/whoosh-09.mp3",
+   "lufs": -19.5,
+   "dur": 0.51
+  },
+  {
+   "file": "whoosh/whoosh-10.mp3",
+   "lufs": -21.9,
+   "dur": 0.24
+  },
+  {
+   "file": "whoosh/whoosh-11.mp3",
+   "lufs": -22.7,
+   "dur": 0.33
+  },
+  {
+   "file": "whoosh/whoosh-12.mp3",
+   "lufs": -14.1,
+   "dur": 0.52
+  },
+  {
+   "file": "whoosh/synth-whoosh.mp3",
+   "lufs": -12.5,
+   "dur": 1.46
+  }
+ ],
+ "whoosh-suave": [
+  {
+   "file": "whoosh-suave/whoosh-suave-01.mp3",
+   "lufs": -16.5,
+   "dur": 0.83
+  },
+  {
+   "file": "whoosh-suave/whoosh-suave-02.mp3",
+   "lufs": -20.4,
+   "dur": 0.06
+  },
+  {
+   "file": "whoosh-suave/whoosh-suave-03.mp3",
+   "lufs": -23.6,
+   "dur": 0.28
+  },
+  {
+   "file": "whoosh-suave/whoosh-suave-04.mp3",
+   "lufs": -24.2,
+   "dur": 0.3
+  },
+  {
+   "file": "whoosh-suave/whoosh-suave-05.mp3",
+   "lufs": -20.7,
+   "dur": 0.53
+  },
+  {
+   "file": "whoosh-suave/whoosh-suave-06.mp3",
+   "lufs": -11.9,
+   "dur": 1.15
+  },
+  {
+   "file": "whoosh-suave/whoosh-suave-07.mp3",
+   "lufs": -29.7,
+   "dur": 1.18
+  }
+ ],
+ "papel": [
+  {
+   "file": "papel/papel-01.mp3",
+   "lufs": -24.6,
+   "dur": 1.57
+  },
+  {
+   "file": "papel/papel-02.mp3",
+   "lufs": -26.2,
+   "dur": 0.66
+  },
+  {
+   "file": "papel/papel-03.mp3",
+   "lufs": -26.7,
+   "dur": 1.11
+  },
+  {
+   "file": "papel/papel-04.mp3",
+   "lufs": -22.7,
+   "dur": 0.34
+  },
+  {
+   "file": "papel/papel-05.mp3",
+   "lufs": -26.7,
+   "dur": 0.27
+  },
+  {
+   "file": "papel/papel-06.mp3",
+   "lufs": -24.8,
+   "dur": 0.39
+  },
+  {
+   "file": "papel/papel-07.mp3",
+   "lufs": -27.5,
+   "dur": 1.09
+  },
+  {
+   "file": "papel/papel-08.mp3",
+   "lufs": -14.4,
+   "dur": 0.27
+  },
+  {
+   "file": "papel/papel-09.mp3",
+   "lufs": -13.6,
+   "dur": 1.34
+  },
+  {
+   "file": "papel/papel-10.mp3",
+   "lufs": -23.1,
+   "dur": 0.45
+  },
+  {
+   "file": "papel/papel-11.mp3",
+   "lufs": -25.0,
+   "dur": 1.19
+  }
+ ],
+ "tic": [
+  {
+   "file": "tic/tic-01.mp3",
+   "lufs": -21.4,
+   "dur": 1.05
+  },
+  {
+   "file": "tic/tic-02.mp3",
+   "lufs": -23.0,
+   "dur": 0.06
+  },
+  {
+   "file": "tic/tic-03.mp3",
+   "lufs": -20.6,
+   "dur": 0.08
+  },
+  {
+   "file": "tic/tic-04.mp3",
+   "lufs": -8.4,
+   "dur": 2.04
+  },
+  {
+   "file": "tic/tic-05.mp3",
+   "lufs": -22.1,
+   "dur": 2.01
+  },
+  {
+   "file": "tic/tic-06.mp3",
+   "lufs": -19.0,
+   "dur": 0.14
+  }
+ ],
+ "notificacion": [
+  {
+   "file": "notificacion/notificacion-01.mp3",
+   "lufs": -14.7,
+   "dur": 0.41
+  },
+  {
+   "file": "notificacion/notificacion-02.mp3",
+   "lufs": -13.2,
+   "dur": 0.18
+  },
+  {
+   "file": "notificacion/notificacion-03.mp3",
+   "lufs": -15.9,
+   "dur": 0.21
+  },
+  {
+   "file": "notificacion/notificacion-04.mp3",
+   "lufs": -12.1,
+   "dur": 0.31
+  },
+  {
+   "file": "notificacion/notificacion-05.mp3",
+   "lufs": -7.0,
+   "dur": 0.42
+  },
+  {
+   "file": "notificacion/notificacion-06.mp3",
+   "lufs": -16.1,
+   "dur": 0.13
+  },
+  {
+   "file": "notificacion/notificacion-07.mp3",
+   "lufs": -3.1,
+   "dur": 0.52
+  },
+  {
+   "file": "notificacion/notificacion-08.mp3",
+   "lufs": -6.9,
+   "dur": 0.67
+  },
+  {
+   "file": "notificacion/notificacion-09.mp3",
+   "lufs": -15.9,
+   "dur": 0.69
+  }
+ ],
+ "vibracion": [
+  {
+   "file": "vibracion/vibracion-01.mp3",
+   "lufs": -22.8,
+   "dur": 1.02
+  },
+  {
+   "file": "vibracion/vibracion-02.mp3",
+   "lufs": -7.0,
+   "dur": 2.14
+  }
+ ],
+ "alarma": [
+  {
+   "file": "alarma/alarma-01.mp3",
+   "lufs": -24.3,
+   "dur": 0.36
+  },
+  {
+   "file": "alarma/alarma-02.mp3",
+   "lufs": -8.1,
+   "dur": 0.66
+  },
+  {
+   "file": "alarma/alarma-03.mp3",
+   "lufs": -3.1,
+   "dur": 1.85
+  },
+  {
+   "file": "alarma/alarma-04.mp3",
+   "lufs": -10.2,
+   "dur": 1.38
+  },
+  {
+   "file": "alarma/alarma-05.mp3",
+   "lufs": -15.4,
+   "dur": 0.36
+  },
+  {
+   "file": "alarma/alarma-06.mp3",
+   "lufs": -11.8,
+   "dur": 0.24
+  },
+  {
+   "file": "alarma/alarma-07.mp3",
+   "lufs": -11.4,
+   "dur": 0.46
+  },
+  {
+   "file": "alarma/alarma-08.mp3",
+   "lufs": -11.6,
+   "dur": 2.5
+  }
+ ],
+ "dinero": [
+  {
+   "file": "dinero/dinero-01.mp3",
+   "lufs": -17.6,
+   "dur": 0.71
+  },
+  {
+   "file": "dinero/dinero-02.mp3",
+   "lufs": -12.6,
+   "dur": 1.32
+  },
+  {
+   "file": "dinero/dinero-03.mp3",
+   "lufs": -11.6,
+   "dur": 2.02
+  },
+  {
+   "file": "dinero/dinero-04.mp3",
+   "lufs": -7.4,
+   "dur": 0.29
+  },
+  {
+   "file": "dinero/dinero-05.mp3",
+   "lufs": -10.7,
+   "dur": 0.75
+  },
+  {
+   "file": "dinero/dinero-06.mp3",
+   "lufs": -7.8,
+   "dur": 0.44
+  },
+  {
+   "file": "dinero/dinero-07.mp3",
+   "lufs": -11.6,
+   "dur": 1.28
+  },
+  {
+   "file": "dinero/dinero-08.mp3",
+   "lufs": -18.3,
+   "dur": 0.16
+  },
+  {
+   "file": "dinero/dinero-09.mp3",
+   "lufs": -19.8,
+   "dur": 0.26
+  },
+  {
+   "file": "dinero/dinero-10.mp3",
+   "lufs": -16.7,
+   "dur": 0.43
+  },
+  {
+   "file": "dinero/dinero-11.mp3",
+   "lufs": -24.0,
+   "dur": 0.15
+  },
+  {
+   "file": "dinero/dinero-12.mp3",
+   "lufs": -16.4,
+   "dur": 1.4
+  }
+ ],
+ "camara": [
+  {
+   "file": "camara/camara-01.mp3",
+   "lufs": -22.6,
+   "dur": 0.29
+  },
+  {
+   "file": "camara/camara-02.mp3",
+   "lufs": -22.8,
+   "dur": 0.23
+  },
+  {
+   "file": "camara/camara-03.mp3",
+   "lufs": -21.7,
+   "dur": 0.82
+  },
+  {
+   "file": "camara/camara-04.mp3",
+   "lufs": -21.4,
+   "dur": 1.14
+  },
+  {
+   "file": "camara/camara-05.mp3",
+   "lufs": -13.0,
+   "dur": 0.36
+  },
+  {
+   "file": "camara/camara-06.mp3",
+   "lufs": -26.8,
+   "dur": 0.18
+  }
+ ],
+ "golpe": [
+  {
+   "file": "golpe/golpe-01.mp3",
+   "lufs": -11.0,
+   "dur": 2.5
+  },
+  {
+   "file": "golpe/golpe-02.mp3",
+   "lufs": -14.8,
+   "dur": 1.95
+  },
+  {
+   "file": "golpe/golpe-03.mp3",
+   "lufs": -19.8,
+   "dur": 1.59
+  },
+  {
+   "file": "golpe/golpe-04.mp3",
+   "lufs": -14.7,
+   "dur": 2.39
+  },
+  {
+   "file": "golpe/golpe-05.mp3",
+   "lufs": -19.7,
+   "dur": 0.43
+  },
+  {
+   "file": "golpe/golpe-06.mp3",
+   "lufs": -13.1,
+   "dur": 0.37
+  },
+  {
+   "file": "golpe/golpe-07.mp3",
+   "lufs": -11.3,
+   "dur": 0.31
+  },
+  {
+   "file": "golpe/golpe-08.mp3",
+   "lufs": -16.2,
+   "dur": 0.37
+  },
+  {
+   "file": "golpe/golpe-09.mp3",
+   "lufs": -15.0,
+   "dur": 0.65
+  },
+  {
+   "file": "golpe/golpe-10.mp3",
+   "lufs": -4.9,
+   "dur": 0.53
+  },
+  {
+   "file": "golpe/golpe-11.mp3",
+   "lufs": -23.5,
+   "dur": 0.22
+  },
+  {
+   "file": "golpe/golpe-12.mp3",
+   "lufs": -12.4,
+   "dur": 0.38
+  },
+  {
+   "file": "golpe/synth-impact.mp3",
+   "lufs": -11.6,
+   "dur": 2.38
+  }
+ ],
+ "error": [
+  {
+   "file": "error/error-01.mp3",
+   "lufs": -9.0,
+   "dur": 0.4
+  },
+  {
+   "file": "error/error-02.mp3",
+   "lufs": -8.4,
+   "dur": 0.22
+  },
+  {
+   "file": "error/error-03.mp3",
+   "lufs": -6.9,
+   "dur": 1.5
+  },
+  {
+   "file": "error/error-04.mp3",
+   "lufs": -10.0,
+   "dur": 1.05
+  },
+  {
+   "file": "error/error-05.mp3",
+   "lufs": -10.3,
+   "dur": 1.33
+  },
+  {
+   "file": "error/error-06.mp3",
+   "lufs": -10.2,
+   "dur": 1.15
+  },
+  {
+   "file": "error/error-07.mp3",
+   "lufs": -16.1,
+   "dur": 0.44
+  }
+ ],
+ "exito": [
+  {
+   "file": "exito/exito-01.mp3",
+   "lufs": -12.1,
+   "dur": 1.2
+  },
+  {
+   "file": "exito/exito-02.mp3",
+   "lufs": -13.3,
+   "dur": 0.15
+  },
+  {
+   "file": "exito/exito-03.mp3",
+   "lufs": -9.8,
+   "dur": 1.06
+  },
+  {
+   "file": "exito/exito-04.mp3",
+   "lufs": -10.8,
+   "dur": 0.31
+  },
+  {
+   "file": "exito/exito-05.mp3",
+   "lufs": -11.4,
+   "dur": 2.5
+  },
+  {
+   "file": "exito/exito-06.mp3",
+   "lufs": -11.3,
+   "dur": 2.24
+  }
+ ],
+ "brillo": [
+  {
+   "file": "brillo/brillo-01.mp3",
+   "lufs": -9.2,
+   "dur": 2.29
+  },
+  {
+   "file": "brillo/brillo-02.mp3",
+   "lufs": -11.3,
+   "dur": 2.5
+  },
+  {
+   "file": "brillo/brillo-03.mp3",
+   "lufs": -17.4,
+   "dur": 0.68
+  },
+  {
+   "file": "brillo/brillo-04.mp3",
+   "lufs": -18.3,
+   "dur": 0.67
+  },
+  {
+   "file": "brillo/brillo-05.mp3",
+   "lufs": -15.5,
+   "dur": 1.17
+  }
+ ],
+ "escritura": [
+  {
+   "file": "escritura/escritura-01.mp3",
+   "lufs": -17.6,
+   "dur": 1.02
+  },
+  {
+   "file": "escritura/escritura-02.mp3",
+   "lufs": -15.4,
+   "dur": 0.76
+  },
+  {
+   "file": "escritura/escritura-03.mp3",
+   "lufs": -11.6,
+   "dur": 0.49
+  },
+  {
+   "file": "escritura/escritura-04.mp3",
+   "lufs": -19.6,
+   "dur": 2.5
+  },
+  {
+   "file": "escritura/escritura-05.mp3",
+   "lufs": -19.5,
+   "dur": 1.48
+  },
+  {
+   "file": "escritura/escritura-06.mp3",
+   "lufs": -23.0,
+   "dur": 0.48
+  },
+  {
+   "file": "escritura/escritura-07.mp3",
+   "lufs": -26.0,
+   "dur": 2.5
+  },
+  {
+   "file": "escritura/escritura-08.mp3",
+   "lufs": -29.6,
+   "dur": 0.41
+  },
+  {
+   "file": "escritura/escritura-09.mp3",
+   "lufs": -29.1,
+   "dur": 1.82
+  }
+ ],
+ "sello": [
+  {
+   "file": "sello/sello-01.mp3",
+   "lufs": -24.3,
+   "dur": 0.51
+  },
+  {
+   "file": "sello/sello-02.mp3",
+   "lufs": -21.5,
+   "dur": 0.53
+  }
+ ],
+ "latido": [
+  {
+   "file": "latido/latido-01.mp3",
+   "lufs": -15.0,
+   "dur": 3.6
+  },
+  {
+   "file": "latido/latido-02.mp3",
+   "lufs": -16.7,
+   "dur": 0.66
+  }
+ ],
+ "cuenta-atras": [
+  {
+   "file": "cuenta-atras/cuenta-atras-01.mp3",
+   "lufs": -7.6,
+   "dur": 1.9
+  },
+  {
+   "file": "cuenta-atras/cuenta-atras-02.mp3",
+   "lufs": -4.1,
+   "dur": 2.5
+  },
+  {
+   "file": "cuenta-atras/cuenta-atras-03.mp3",
+   "lufs": -10.5,
+   "dur": 0.43
+  },
+  {
+   "file": "cuenta-atras/cuenta-atras-04.mp3",
+   "lufs": -13.8,
+   "dur": 2.26
+  },
+  {
+   "file": "cuenta-atras/cuenta-atras-05.mp3",
+   "lufs": -11.7,
+   "dur": 0.08
+  },
+  {
+   "file": "cuenta-atras/cuenta-atras-06.mp3",
+   "lufs": -16.2,
+   "dur": 2.48
+  },
+  {
+   "file": "cuenta-atras/cuenta-atras-07.mp3",
+   "lufs": -8.7,
+   "dur": 1.18
+  }
+ ],
+ "publico": [
+  {
+   "file": "publico/publico-01.mp3",
+   "lufs": -13.4,
+   "dur": 4.2
+  },
+  {
+   "file": "publico/publico-02.mp3",
+   "lufs": -18.6,
+   "dur": 2.98
+  },
+  {
+   "file": "publico/publico-03.mp3",
+   "lufs": -18.7,
+   "dur": 1.8
+  }
+ ],
+ "scratch": [
+  {
+   "file": "scratch/scratch-01.mp3",
+   "lufs": -10.9,
+   "dur": 1.49
+  },
+  {
+   "file": "scratch/scratch-02.mp3",
+   "lufs": -12.7,
+   "dur": 1.22
+  },
+  {
+   "file": "scratch/scratch-03.mp3",
+   "lufs": -8.6,
+   "dur": 1.3
+  },
+  {
+   "file": "scratch/scratch-04.mp3",
+   "lufs": -12.7,
+   "dur": 0.45
+  },
+  {
+   "file": "scratch/scratch-05.mp3",
+   "lufs": -30.9,
+   "dur": 1.8
+  },
+  {
+   "file": "scratch/scratch-06.mp3",
+   "lufs": -14.6,
+   "dur": 1.26
+  }
+ ],
+ "glitch": [
+  {
+   "file": "glitch/glitch-01.mp3",
+   "lufs": -13.3,
+   "dur": 0.34
+  },
+  {
+   "file": "glitch/glitch-02.mp3",
+   "lufs": -17.4,
+   "dur": 1.21
+  },
+  {
+   "file": "glitch/glitch-03.mp3",
+   "lufs": -17.8,
+   "dur": 1.33
+  },
+  {
+   "file": "glitch/glitch-04.mp3",
+   "lufs": -19.5,
+   "dur": 0.56
+  },
+  {
+   "file": "glitch/glitch-05.mp3",
+   "lufs": -19.5,
+   "dur": 0.36
+  },
+  {
+   "file": "glitch/glitch-06.mp3",
+   "lufs": -20.6,
+   "dur": 0.36
+  },
+  {
+   "file": "glitch/synth-glitch.mp3",
+   "lufs": -13.2,
+   "dur": 0.58
+  }
+ ],
+ "coche": [
+  {
+   "file": "coche/coche-01.mp3",
+   "lufs": -18.1,
+   "dur": 0.46
+  },
+  {
+   "file": "coche/coche-02.mp3",
+   "lufs": -21.0,
+   "dur": 0.41
+  },
+  {
+   "file": "coche/coche-03.mp3",
+   "lufs": -13.2,
+   "dur": 2.89
+  },
+  {
+   "file": "coche/coche-04.mp3",
+   "lufs": -13.4,
+   "dur": 2.42
+  },
+  {
+   "file": "coche/coche-05.mp3",
+   "lufs": -14.1,
+   "dur": 1.61
+  }
+ ],
+ "agua": [
+  {
+   "file": "agua/agua-01.mp3",
+   "lufs": -24.4,
+   "dur": 0.18
+  },
+  {
+   "file": "agua/agua-02.mp3",
+   "lufs": -28.8,
+   "dur": 0.86
+  },
+  {
+   "file": "agua/agua-03.mp3",
+   "lufs": -20.4,
+   "dur": 1.3
+  },
+  {
+   "file": "agua/agua-04.mp3",
+   "lufs": -21.3,
+   "dur": 0.62
+  }
+ ],
+ "gimnasio": [
+  {
+   "file": "gimnasio/gimnasio-01.mp3",
+   "lufs": -17.1,
+   "dur": 1.09
+  },
+  {
+   "file": "gimnasio/gimnasio-02.mp3",
+   "lufs": -19.2,
+   "dur": 0.56
+  }
+ ],
+ "deslizar": [
+  {
+   "file": "deslizar/deslizar-01.mp3",
+   "lufs": -15.8,
+   "dur": 0.83
+  },
+  {
+   "file": "deslizar/deslizar-02.mp3",
+   "lufs": -16.5,
+   "dur": 0.95
+  },
+  {
+   "file": "deslizar/deslizar-03.mp3",
+   "lufs": -10.2,
+   "dur": 0.79
+  },
+  {
+   "file": "deslizar/deslizar-04.mp3",
+   "lufs": -17.2,
+   "dur": 0.49
+  },
+  {
+   "file": "deslizar/deslizar-05.mp3",
+   "lufs": -15.3,
+   "dur": 0.64
+  },
+  {
+   "file": "deslizar/deslizar-06.mp3",
+   "lufs": -15.6,
+   "dur": 0.46
+  },
+  {
+   "file": "deslizar/deslizar-07.mp3",
+   "lufs": -16.3,
+   "dur": 0.17
+  },
+  {
+   "file": "deslizar/deslizar-08.mp3",
+   "lufs": -13.3,
+   "dur": 0.72
+  },
+  {
+   "file": "deslizar/deslizar-09.mp3",
+   "lufs": -22.5,
+   "dur": 1.1
+  }
+ ],
+ "dibujo": [
+  {
+   "file": "dibujo/dibujo-01.mp3",
+   "lufs": -15.5,
+   "dur": 0.58
+  },
+  {
+   "file": "dibujo/dibujo-02.mp3",
+   "lufs": -20.5,
+   "dur": 2.03
+  }
+ ],
+ "campana": [
+  {
+   "file": "campana/campana-01.mp3",
+   "lufs": -14.0,
+   "dur": 0.78
+  },
+  {
+   "file": "campana/campana-02.mp3",
+   "lufs": -14.5,
+   "dur": 0.62
+  },
+  {
+   "file": "campana/campana-03.mp3",
+   "lufs": -16.5,
+   "dur": 0.29
+  },
+  {
+   "file": "campana/campana-04.mp3",
+   "lufs": -11.9,
+   "dur": 0.63
+  },
+  {
+   "file": "campana/campana-05.mp3",
+   "lufs": -9.5,
+   "dur": 0.94
+  }
+ ],
+ "rebote": [
+  {
+   "file": "rebote/rebote-01.mp3",
+   "lufs": -17.3,
+   "dur": 0.41
+  },
+  {
+   "file": "rebote/rebote-02.mp3",
+   "lufs": -16.6,
+   "dur": 0.94
+  },
+  {
+   "file": "rebote/rebote-03.mp3",
+   "lufs": -11.7,
+   "dur": 0.78
+  },
+  {
+   "file": "rebote/rebote-04.mp3",
+   "lufs": -10.6,
+   "dur": 0.16
+  },
+  {
+   "file": "rebote/rebote-05.mp3",
+   "lufs": -22.8,
+   "dur": 0.12
+  },
+  {
+   "file": "rebote/rebote-06.mp3",
+   "lufs": -7.5,
+   "dur": 0.34
+  }
+ ]
+}
