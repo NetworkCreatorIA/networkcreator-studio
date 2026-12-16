@@ -34,7 +34,7 @@ async function pickMusic(style) {
 async function renderJob({ variant_id }) {
   const { data: variant, error } = await supabase
     .from('studio_variants')
-    .select('id, user_id, params, clip:studio_clips(id, kind, storage_path, times_used, transcript)')
+    .select('id, user_id, params, clip:studio_clips(id, kind, storage_path, times_used, transcript, overlays)')
     .eq('id', variant_id)
     .single();
   if (error) throw error;
@@ -64,8 +64,30 @@ async function renderJob({ variant_id }) {
       if (transcript.words?.length) subtitlesAss = buildAss(chunkWords(transcript.words), { style: p.subs });
     }
 
+    // Fotos / logo que el usuario puso en este clip.
+    const overlays = [];
+    const wanted = Array.isArray(clip.overlays) ? clip.overlays : [];
+    if (wanted.length) {
+      const { data: assets, error: aErr } = await supabase
+        .from('studio_assets')
+        .select('id, storage_path')
+        .eq('user_id', variant.user_id)
+        .in('id', wanted.map((o) => o.asset_id));
+      if (aErr) throw aErr;
+      const byId = new Map((assets ?? []).map((a) => [a.id, a.storage_path]));
+      for (const [i, o] of wanted.entries()) {
+        const sp = byId.get(o.asset_id);
+        if (!sp) continue; // la borró: se renderiza sin ella
+        const img = await supabase.storage.from(BUCKET).download(sp);
+        if (img.error) throw img.error;
+        const file = path.join(dir, `img${i}${path.extname(sp)}`);
+        await writeFile(file, Buffer.from(await img.data.arrayBuffer()));
+        overlays.push({ ...o, file });
+      }
+    }
+
     await renderVariant({
-      input, output, kind: clip.kind, music, phrase: p.phrase, color: p.color, pace: p.pace, subtitlesAss,
+      input, output, kind: clip.kind, music, phrase: p.phrase, color: p.color, pace: p.pace, subtitlesAss, overlays,
     });
 
     const outPath = `${variant.user_id}/out/${variant.id}.mp4`;

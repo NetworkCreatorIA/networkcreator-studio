@@ -71,3 +71,35 @@ test('el audio del clip de fondo nunca se mapea', () => {
   const graph = args[args.indexOf('-filter_complex') + 1];
   assert.ok(!graph.includes('[0:a]'));
 });
+
+// Color medio (R, G, B) del centro del fotograma en el segundo `t`.
+async function centerRGB(file, t) {
+  const { out } = await run('sh', ['-c',
+    `ffmpeg -v error -ss ${t} -i '${file}' -frames:v 1 -vf 'crop=200:200:440:860,scale=1:1' -f rawvideo -pix_fmt rgb24 - | od -An -tu1`]);
+  return out.trim().split(/\s+/).map(Number);
+}
+
+test('fotos: la imagen sale solo entre sus segundos (y se ajusta al ritmo)', async () => {
+  await run('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=red:size=400x400', '-frames:v', '1', f('logo.png')]);
+  await run('ffmpeg', ['-y', '-loglevel', 'error',
+    '-f', 'lavfi', '-i', 'color=c=black:size=1080x1920:rate=30:duration=4',
+    '-f', 'lavfi', '-i', 'sine=frequency=300:duration=4',
+    '-c:v', 'libx264', '-c:a', 'aac', '-shortest', f('negro.mp4')]);
+  const overlays = [{ file: f('logo.png'), start_s: 1, end_s: 2.5, position: 'centro', size: 'mediano' }];
+
+  const out = f('foto.mp4');
+  await renderVariant({ input: f('negro.mp4'), output: out, kind: 'talking', overlays });
+  const [r0] = await centerRGB(out, 0.5);
+  const [r1, g1] = await centerRGB(out, 1.7);
+  const [r2] = await centerRGB(out, 3.2);
+  assert.ok(r0 < 30 && r2 < 30, `fuera de tiempo debería verse negro (${r0}, ${r2})`);
+  assert.ok(r1 > 200 && g1 < 60, `en su momento debería verse la foto (${r1}, ${g1})`);
+
+  // Clip de fondo a ritmo lento (0.8): el segundo 1-2.5 del clip pasa a 1.25-3.125 (con fundido de 0,25 s).
+  const slow = f('foto-lento.mp4');
+  await renderVariant({ input: f('negro.mp4'), output: slow, kind: 'broll', music: f('musica.m4a'), pace: 'lento', overlays });
+  const [rs] = await centerRGB(slow, 2.4);
+  const [rs0] = await centerRGB(slow, 1.1);
+  assert.ok(rs > 200, `con ritmo lento la foto sigue en su momento (${rs})`);
+  assert.ok(rs0 < 30, `no debería salir antes (${rs0})`);
+});

@@ -75,6 +75,9 @@ export default function GenerateForm(props: {
         <span className="eyebrow">Qué se ve en el clip (opcional)</span>
         <input className="input" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Caminando por el pasillo de un avión" maxLength={300} />
       </label>
+      <a href={`/biblioteca/${props.clipId}`} style={{ fontSize: 13, color: '#b6a6ff' }}>
+        {broll ? 'Añadir una foto o tu logo en un momento concreto →' : 'Revisar subtítulos y añadir fotos o tu logo →'}
+      </a>
       {broll && <Chips label="Formatos de frase" all={props.formats} value={formats} onChange={setFormats} names={{}} />}
       <Chips label="Color" all={COLORS} value={colors} onChange={setColors} names={COLOR_LABEL} />
       {broll ? (
@@ -84,7 +87,6 @@ export default function GenerateForm(props: {
         </>
       ) : (
         <>
-        <a href={`/biblioteca/${props.clipId}`} style={{ fontSize: 13, color: '#b6a6ff' }}>Revisar y corregir los subtítulos antes de generar →</a>
         <Chips label="Subtítulos" all={SUB_STYLES} value={subs} onChange={setSubs} names={SUBS_LABEL} />
         <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 14 }}>
           <input type="checkbox" checked={talkingMusic} onChange={(e) => setTalkingMusic(e.target.checked)} />

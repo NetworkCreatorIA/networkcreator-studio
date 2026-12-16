@@ -11,6 +11,7 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { SIZE_RATIO } from '../lib/overlays.ts';
 
 export const OUT_W = 1080;
 export const OUT_H = 1920;
@@ -67,6 +68,7 @@ export function buildRenderArgs({
   durationS,
   fontFile = DEFAULT_FONT,
   subsFile = null,
+  overlays = [], // [{ file, start_s, end_s, position, size }] en tiempos del clip original
 }) {
   if (kind !== 'broll' && kind !== 'talking') throw new Error(`kind inválido: ${kind}`);
   if (!(color in COLOR_FILTERS)) throw new Error(`color inválido: ${color}`);
@@ -86,11 +88,14 @@ export function buildRenderArgs({
   if (speed !== 1) v.push(`setpts=PTS/${speed}`);
   if (COLOR_FILTERS[color]) v.push(COLOR_FILTERS[color]);
 
+  // Lo que va por encima de las fotos: la frase y los subtítulos siempre se leen.
+  const top = [];
+
   const fontSize = 76;
   const lineH = Math.round(fontSize * 1.22);
   const blockTop = Math.round(OUT_H * 0.36 - (lineFiles.length * lineH) / 2);
   lineFiles.forEach((file, i) => {
-    v.push(
+    top.push(
       [
         `drawtext=fontfile='${fontFile}'`,
         `textfile='${file}'`,
@@ -105,14 +110,39 @@ export function buildRenderArgs({
     );
   });
   // Subtítulos (.ass ya generado). La carpeta de la fuente se pasa para no depender del sistema.
-  if (subsFile) v.push(`ass=filename='${subsFile}':fontsdir='${path.dirname(fontFile)}'`);
-  v.push('fps=30', 'format=yuv420p');
+  if (subsFile) top.push(`ass=filename='${subsFile}':fontsdir='${path.dirname(fontFile)}'`);
+  top.push('fps=30', 'format=yuv420p');
 
   const fadeStart = Math.max(0, outDuration - 0.8).toFixed(3);
-  const graph = [`[0:v]${v.join(',')}[v]`];
   const args = ['-hide_banner', '-loglevel', 'error', '-y', '-i', input];
-
   if (music) args.push('-stream_loop', '-1', '-i', music);
+
+  // Fotos / logo: cada una es una entrada más y se pinta solo entre sus segundos.
+  // Con el ritmo cambiado (clips de fondo), los tiempos se ajustan a la velocidad.
+  const graph = [];
+  let last = 'base';
+  graph.push(`[0:v]${v.join(',')}[base]`);
+  const firstImg = music ? 2 : 1;
+  overlays.forEach((o, i) => {
+    if (!(o.size in SIZE_RATIO)) throw new Error(`tamaño inválido: ${o.size}`);
+    const start = +(o.start_s / speed).toFixed(3);
+    const end = +(Math.min(o.end_s / speed, outDuration)).toFixed(3);
+    if (!(end > start)) return;
+    const fade = Math.min(0.25, (end - start) / 4).toFixed(3);
+    const w = Math.round(OUT_W * SIZE_RATIO[o.size] / 2) * 2;
+    args.push('-loop', '1', '-framerate', '30', '-t', String(outDuration), '-i', o.file);
+    graph.push(
+      `[${firstImg + i}:v]scale=${w}:-2,format=rgba,` +
+        `fade=t=in:st=${start}:d=${fade}:alpha=1,fade=t=out:st=${(end - +fade).toFixed(3)}:d=${fade}:alpha=1[img${i}]`
+    );
+    const pos =
+      o.position === 'arriba' ? 'x=(W-w)/2:y=H*0.10'
+      : o.position === 'esquina' ? 'x=W-w-60:y=150'
+      : 'x=(W-w)/2:y=(H-h)/2';
+    graph.push(`[${last}][img${i}]overlay=${pos}:enable='between(t,${start},${end})'[o${i}]`);
+    last = `o${i}`;
+  });
+  graph.push(`[${last}]${top.join(',')}[v]`);
 
   if (kind === 'broll') {
     // Solo la música: el audio del clip (input 0) no se mapea nunca.
@@ -168,7 +198,7 @@ export async function probe(file) {
 }
 
 /** Renderiza una variante. Devuelve la ruta de salida. */
-export async function renderVariant({ input, output, kind, music, phrase = '', color, pace, fontFile, subtitlesAss = null }) {
+export async function renderVariant({ input, output, kind, music, phrase = '', color, pace, fontFile, subtitlesAss = null, overlays = [] }) {
   const { durationS, hasAudio } = await probe(input);
   if (kind === 'talking' && !hasAudio) throw new Error('el vídeo hablando no tiene audio');
   const dir = await mkdtemp(path.join(tmpdir(), 'studio-'));
@@ -185,7 +215,7 @@ export async function renderVariant({ input, output, kind, music, phrase = '', c
       subsFile = path.join(dir, 'subs.ass');
       await writeFile(subsFile, subtitlesAss, 'utf8');
     }
-    await run('ffmpeg', buildRenderArgs({ input, output, kind, music, lineFiles, color, pace, durationS, fontFile, subsFile }));
+    await run('ffmpeg', buildRenderArgs({ input, output, kind, music, lineFiles, color, pace, durationS, fontFile, subsFile, overlays }));
     return output;
   } finally {
     await rm(dir, { recursive: true, force: true });

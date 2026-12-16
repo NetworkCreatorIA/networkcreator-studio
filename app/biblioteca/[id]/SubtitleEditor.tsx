@@ -1,14 +1,15 @@
 'use client';
 
-import { useRef, useState, useTransition } from 'react';
+import { useState, useTransition } from 'react';
+import { useClipVideo } from './ClipVideo';
 import { saveSubtitles } from './actions';
 
 type Line = { start: number; text: string };
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-export default function SubtitleEditor({ clipId, videoUrl, lines }: { clipId: string; videoUrl: string | null; lines: Line[] }) {
-  const video = useRef<HTMLVideoElement>(null);
+export default function SubtitleEditor({ clipId, lines }: { clipId: string; lines: Line[] }) {
+  const video = useClipVideo();
   const [texts, setTexts] = useState(lines.map((l) => l.text));
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
@@ -23,11 +24,8 @@ export default function SubtitleEditor({ clipId, videoUrl, lines }: { clipId: st
     });
 
   return (
-    <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', alignItems: 'start' }}>
-      {videoUrl && (
-        <video ref={video} src={videoUrl} controls playsInline preload="metadata"
-          style={{ width: '100%', maxWidth: 320, aspectRatio: '9 / 16', borderRadius: 12, background: '#000', position: 'sticky', top: 16 }} />
-      )}
+    <section style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <h2 style={{ fontSize: 18 }}>Subtítulos</h2>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <p className="muted" style={{ margin: 0, fontSize: 13 }}>
           Corrige lo que no esté bien. Toca el tiempo para oír esa parte. Si borras una línea, no saldrá.
@@ -36,7 +34,7 @@ export default function SubtitleEditor({ clipId, videoUrl, lines }: { clipId: st
           {lines.map((l, i) => (
             <li key={i} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
               <button type="button" className="btn" aria-label={`Ir a ${fmt(l.start)}`}
-                onClick={() => { if (video.current) { video.current.currentTime = l.start; void video.current.play(); } }}
+                onClick={() => video.seek(l.start)}
                 style={{ minHeight: 36, padding: '0 8px', fontFamily: 'Space Mono, monospace', fontSize: 12, flex: 'none' }}>
                 {fmt(l.start)}
               </button>
@@ -51,6 +49,6 @@ export default function SubtitleEditor({ clipId, videoUrl, lines }: { clipId: st
         </button>
         {msg && <p role="status" style={{ margin: 0, fontSize: 13, color: msg.ok ? '#8fd0ff' : '#ff8a8a' }}>{msg.text}</p>}
       </div>
-    </div>
+    </section>
   );
 }

@@ -90,7 +90,7 @@ export default async function BibliotecaPage({ searchParams }: { searchParams: {
                   <KindButtons clipId={c.id} />
                 ) : (
                   <span className="muted" style={{ fontSize: 12, flex: 'none', display: 'flex', gap: 10 }}>
-                    {c.kind === 'talking' && <a href={`/biblioteca/${c.id}`} style={{ color: '#b6a6ff' }}>Subtítulos</a>}
+                    <a href={`/biblioteca/${c.id}`} style={{ color: '#b6a6ff' }}>{c.kind === 'talking' ? 'Subtítulos y fotos' : 'Fotos'}</a>
                     <span>{KIND_LABEL[c.kind]} · {c.times_used === 0 ? 'Nuevo' : `Usado ${c.times_used}×`}</span>
                   </span>
                 )}
