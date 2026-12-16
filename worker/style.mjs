@@ -260,6 +260,12 @@ export function planKeywords(chunks) {
  * .ass de un vídeo hablando: gancho arriba los primeros segundos y subtítulos
  * cortos en minúsculas con la palabra clave grande en el acento.
  */
+/** Maquetación del gancho de un vídeo hablando: titular (A), serif o franja (B). */
+export function talkingHookLayout(layout) {
+  const hl = normalizeLayout(layout);
+  return hl === 'serif' || hl === 'franja' ? hl : 'titular';
+}
+
 // Zoom máximo de un vídeo hablando (zoomExpr) y su centro (render.mjs: 30 % de alto).
 const TALK_ZMAX = 1.12;
 const zoomedY = (y) => TALK_ZMAX * y - (TALK_ZMAX - 1) * OUT_H * 0.3;
@@ -283,9 +289,8 @@ export function hookPlacement({ text, keyword = null, layout = 'titular', face =
 
 export function talkingAss({ chunks, accent = ACCENTS.amarillo, ink = INKS.blanco, font = 'gruesa', hook = null, hookKeyword = null, hookLayout = 'titular', hookS = 3, face = null }) {
   const events = [];
-  const hl = normalizeLayout(hookLayout);
   // Gancho: formato A (titular), serif o franja (B). La franja se queda todo el vídeo.
-  const layout = hl === 'serif' || hl === 'franja' ? hl : 'titular';
+  const layout = talkingHookLayout(hookLayout);
   const band = Boolean(hook) && effectiveLayout(hook, layout) === 'franja';
   const subY = band ? SUB_Y_BAND : SUB_Y;
   if (hook) {
@@ -324,15 +329,21 @@ export function talkingAss({ chunks, accent = ACCENTS.amarillo, ink = INKS.blanc
  *   cada dos frases.
  * - fondo: "acercar" (100 → 108 % lento), "golpe" (112 → 100 % al empezar) o "alejar".
  */
+/** Tramos en que un vídeo hablando salta al 110 % (cada dos frases). Puro. */
+export function zoomWindows(chunks = []) {
+  const wins = [];
+  for (let i = 2; i < chunks.length && wins.length < 60; i += 4) {
+    const a = chunks[i].start;
+    const b = chunks[Math.min(i + 1, chunks.length - 1)].end;
+    if (b > a && a >= 1.2) wins.push([a, b]);
+  }
+  return wins;
+}
+
 export function zoomExpr({ kind, motion = 'acercar', chunks = [], durationS = 10 }) {
   const D = Math.max(0.5, +durationS.toFixed(3));
   if (kind === 'talking') {
-    const wins = [];
-    for (let i = 2; i < chunks.length && wins.length < 60; i += 4) {
-      const a = chunks[i].start;
-      const b = chunks[Math.min(i + 1, chunks.length - 1)].end;
-      if (b > a && a >= 1.2) wins.push(`between(t,${a.toFixed(2)},${b.toFixed(2)})`);
-    }
+    const wins = zoomWindows(chunks).map(([a, b]) => `between(t,${a.toFixed(2)},${b.toFixed(2)})`);
     const jumps = wins.length ? `+0.1*(${wins.join('+')})` : '';
     return `min(1.12,1+0.08*pow(max(0,1-t/1.2),2)${jumps})`;
   }

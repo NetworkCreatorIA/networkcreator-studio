@@ -13,9 +13,10 @@ import path from 'node:path';
 import { renderVariant, probe, PACE_SPEED, measureLoudness, musicGainFor } from './render.mjs';
 import { classifyClip } from './classify.mjs';
 import { transcribe, chunkWords, SUB_STYLES } from './subtitles.mjs';
-import { brollAss, talkingAss, zoomExpr, lookFor, hashOf, INKS, BAND_H, effectiveLayout, readingSeconds } from './style.mjs';
+import { brollAss, talkingAss, talkingHookLayout, zoomExpr, zoomWindows, lookFor, hashOf, INKS, BAND_H, effectiveLayout, readingSeconds } from './style.mjs';
 import { clipZones, choosePosition, stillFrames } from './placement.mjs';
 import { clipFaces } from './faces.mjs';
+import { planSfx, sfxFiles } from './sfx.mjs';
 import { createMusicPicker, musicStartFor } from './music.mjs';
 import { planCuts, remapWords, mapTime, totalLength } from '../lib/cuts.ts';
 
@@ -73,6 +74,7 @@ async function renderJob({ variant_id }) {
     const look = lookFor(variant.id, p, clip.kind);
     let textAss = null;
     let zoom = null;
+    let zoomJumps = [];
     let segments = null;
     const { durationS } = await probe(input);
     let autoPosition = null;
@@ -121,6 +123,7 @@ async function renderJob({ variant_id }) {
         textAss = () => ass;
       }
       zoom = zoomExpr({ kind: 'talking', chunks });
+      zoomJumps = zoomWindows(chunks).map(([a]) => a);
     }
 
     // Fotos / logo que el usuario puso en este clip.
@@ -149,19 +152,33 @@ async function renderJob({ variant_id }) {
     // La música empieza en su parte con energía (según lo que dure el vídeo).
     let musicStartS = 0;
     let musicGainDb = -12;
+    let voiceLufs = null;
     if (music) {
       if (clip.kind === 'talking') {
         const [voice, track] = await Promise.all([measureLoudness(input).catch(() => null), trackLoudness(music)]);
-        musicGainDb = musicGainFor(Number(voice?.input_i), track);
+        voiceLufs = Number(voice?.input_i);
+        musicGainDb = musicGainFor(voiceLufs, track);
       }
       const speed = clip.kind === 'broll' ? PACE_SPEED[p.pace] ?? 1 : 1;
       const need = segments ? totalLength(segments) : durationS / speed;
       musicStartS = await musicStartFor(music, need + 2);
     }
 
+    // Efectos de sonido (solo dentro del render; ver sfx.mjs).
+    const h = hashOf(variant.id) >>> 9;
+    const textLayout = p.phrase ? effectiveLayout(p.phrase, clip.kind === 'talking' ? talkingHookLayout(look.layout) : look.layout) : null;
+    const words = p.phrase ? p.phrase.split(/\s+/).filter(Boolean).length : 0;
+    let refLufs = NaN;
+    if (clip.kind === 'broll' && music) refLufs = await trackLoudness(music);
+    if (clip.kind === 'talking') refLufs = voiceLufs ?? Number((await measureLoudness(input).catch(() => null))?.input_i);
+    const sfx = (outS) => sfxFiles(
+      planSfx({ kind: clip.kind, layout: textLayout, words, jumps: zoomJumps, durationS: outS, h }),
+      { ref: clip.kind === 'talking' ? 'voz' : 'musica', refLufs, h }
+    );
+
     await renderVariant({
       input, output, kind: clip.kind, music, color: p.color, pace: p.pace, textAss, overlays, segments, musicStartS, musicGainDb,
-      zoom, startFrac: look.startFrac, band, maxOutS,
+      zoom, startFrac: look.startFrac, band, maxOutS, sfx,
     });
 
     const outPath = `${variant.user_id}/out/${variant.id}.mp4`;

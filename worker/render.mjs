@@ -69,6 +69,7 @@ export function buildRenderArgs({
   musicGainDb = -12, // vídeo hablando: ganancia de la música para quedar ~12 dB bajo la voz (musicGainFor)
   band = 0, // formato B: el vídeo baja tantos px y arriba queda una franja negra para el título
   maxOutS = 0, // fondo: como mucho estos segundos (que leer la frase dure más que el clip y se vea en bucle)
+  sfx = [], // efectos (sfx.mjs → sfxFiles): [{ file, at, len, rate, gainDb }] en segundos del vídeo final
 }) {
   if (kind !== 'broll' && kind !== 'talking') throw new Error(`kind inválido: ${kind}`);
   if (!(color in COLOR_FILTERS)) throw new Error(`color inválido: ${color}`);
@@ -173,18 +174,38 @@ export function buildRenderArgs({
   const musicChain = (fadeIn) =>
     `[1:a]atrim=0:${outDuration},asetpts=PTS-STARTPTS,aformat=channel_layouts=stereo,` +
     `afade=t=in:d=${fadeIn},afade=t=out:st=${fadeOutSt}:d=${fadeOut.toFixed(3)}`;
+  const fx = sfx.filter((e) => e && e.file && e.at >= 0 && e.at < outDuration - 0.1);
+  const A = fx.length ? 'amain' : 'a';
   if (kind === 'broll') {
     // Solo la música: el audio del clip (input 0) no se mapea nunca.
-    graph.push(`${musicChain(0.2)}[a]`);
+    graph.push(`${musicChain(0.2)}[${A}]`);
   } else if (music) {
     graph.push(
       `[${srcA}]${VOICE_CHAIN},aformat=channel_layouts=stereo,asplit=2[voz1][voz2]`,
       `${musicChain(0.6)},volume=${(+musicGainDb).toFixed(2)}dB[m]`, // ~12 dB por debajo de la voz
       '[m][voz1]sidechaincompress=threshold=0.02:ratio=4:attack=40:release=450[mduck]', // ~7 dB menos al hablar
-      '[voz2][mduck]amix=inputs=2:duration=first:normalize=0[a]'
+      `[voz2][mduck]amix=inputs=2:duration=first:normalize=0[${A}]`
     );
   } else {
-    graph.push(`[${srcA}]${VOICE_CHAIN}[a]`);
+    graph.push(`[${srcA}]${VOICE_CHAIN},aformat=channel_layouts=stereo[${A}]`);
+  }
+  if (fx.length) {
+    // Efectos: cada uno es una entrada más, con su tono, volumen y momento.
+    let idx = args.filter((x) => x === '-i').length;
+    const labels = [];
+    fx.forEach((e, i) => {
+      args.push('-i', e.file);
+      const rate = Number(e.rate) > 0 ? +e.rate : 1;
+      const chain = ['aformat=sample_rates=48000:channel_layouts=stereo'];
+      if (rate !== 1) chain.push(`asetrate=${Math.round(48000 * rate)}`, 'aresample=48000');
+      if (e.len > 0) chain.push(`atrim=0:${(+e.len).toFixed(3)}`, `afade=t=out:st=${Math.max(0, e.len - 0.15).toFixed(3)}:d=0.15`);
+      const ms = Math.round(e.at * 1000);
+      chain.push(`volume=${(+e.gainDb || 0).toFixed(2)}dB`, `adelay=${ms}|${ms}`);
+      graph.push(`[${idx}:a]${chain.join(',')}[fx${i}]`);
+      labels.push(`[fx${i}]`);
+      idx++;
+    });
+    graph.push(`[amain]${labels.join('')}amix=inputs=${fx.length + 1}:duration=first:normalize=0[a]`);
   }
 
   args.push(
@@ -282,7 +303,7 @@ export function startOffset(durationS, frac = 0) {
  */
 export async function renderVariant({
   input, output, kind, music, color, pace, textAss = null, overlays = [], segments = null, musicStartS = 0,
-  musicGainDb = -12, zoom = null, startFrac = 0, band = 0, maxOutS = 0,
+  musicGainDb = -12, zoom = null, startFrac = 0, band = 0, maxOutS = 0, sfx = null,
 }) {
   const { durationS, hasAudio } = await probe(input);
   if (kind === 'talking' && !hasAudio) throw new Error('el vídeo hablando no tiene audio');
@@ -298,10 +319,11 @@ export async function renderVariant({
       await writeFile(subsFile, textAss(outDuration), 'utf8');
     }
     const z = typeof zoom === 'function' ? zoom(outDuration) : zoom;
+    const fx = typeof sfx === 'function' ? sfx(outDuration) : sfx ?? [];
     const raw = path.join(dir, 'raw.mp4');
     await run('ffmpeg', buildRenderArgs({
       input, output: raw, kind, music, color, pace, durationS, subsFile, overlays, segments, musicStartS, musicGainDb,
-      zoom: z, inputStartS, band, maxOutS,
+      zoom: z, inputStartS, band, maxOutS, sfx: fx,
     }));
     await masterAudio(raw, output);
     return output;
