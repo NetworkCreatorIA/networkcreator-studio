@@ -63,3 +63,61 @@ export function createMusicPicker({ supabase, musicDir = process.env.STUDIO_MUSI
     throw new Error('No hay música: sube pistas en /admin (Equipo → Subir música)');
   };
 }
+
+// ---- desde dónde empieza la música --------------------------------------
+// Mejor una parte con energía que siempre el segundo 0.
+
+export const ENERGY_STEP_S = 0.5;
+
+/**
+ * Elige el inicio (en s) de un tramo de needS segundos con energía: puntúa la
+ * media del tramo y, el doble, sus 2 primeros segundos (que el gancho ya suene).
+ * Solo empieza en múltiplos de 2 s y deja 1 s de margen al final. Puro.
+ */
+export function bestMusicStart(rms, needS, stepS = ENERGY_STEP_S) {
+  const total = rms.length * stepS;
+  if (!rms.length || total < needS + 1) return 0;
+  const n = Math.max(1, Math.round(needS / stepS));
+  const head = Math.min(n, Math.round(2 / stepS));
+  const prefix = [0];
+  for (const x of rms) prefix.push(prefix[prefix.length - 1] + x);
+  const mean = (i, len) => (prefix[i + len] - prefix[i]) / len;
+  const every = Math.round(2 / stepS);
+  let best = 0;
+  let bestScore = -Infinity;
+  for (let i = 0; i + n <= rms.length - Math.round(1 / stepS); i += every) {
+    const score = mean(i, n) + 2 * mean(i, head);
+    if (score > bestScore + 1e-9) { bestScore = score; best = i; }
+  }
+  return +(best * stepS).toFixed(3);
+}
+
+/** RMS cada 0,5 s de la pista (mono, 8 kHz). */
+export async function energyProfile(file, stepS = ENERGY_STEP_S) {
+  const { spawn } = await import('node:child_process');
+  const rate = 8000;
+  const pcm = await new Promise((resolve, reject) => {
+    const p = spawn('ffmpeg', ['-v', 'error', '-i', file, '-ac', '1', '-ar', String(rate), '-f', 's16le', '-'], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const chunks = [];
+    let err = '';
+    p.stdout.on('data', (d) => chunks.push(d));
+    p.stderr.on('data', (d) => (err += d));
+    p.on('error', reject);
+    p.on('close', (code) => (code === 0 ? resolve(Buffer.concat(chunks)) : reject(new Error(`ffmpeg: ${err.slice(-300)}`))));
+  });
+  const per = Math.round(rate * stepS);
+  const out = [];
+  for (let off = 0; off + per * 2 <= pcm.length; off += per * 2) {
+    let sum = 0;
+    for (let k = 0; k < per; k++) { const v = pcm.readInt16LE(off + k * 2) / 32768; sum += v * v; }
+    out.push(Math.sqrt(sum / per));
+  }
+  return out;
+}
+
+const profiles = new Map();
+/** Inicio con energía para esta pista y esta duración (el perfil se calcula una vez por pista). */
+export async function musicStartFor(file, needS) {
+  if (!profiles.has(file)) profiles.set(file, energyProfile(file).catch(() => []));
+  return bestMusicStart(await profiles.get(file), needS);
+}

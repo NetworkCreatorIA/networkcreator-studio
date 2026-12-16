@@ -6,12 +6,22 @@
 // - Clip hablando ("talking"): se mantiene la voz. Si lleva música, va baja y
 //   se agacha sola cuando hay voz (sidechain).
 // - Salida para Reels: 1080x1920, H.264, AAC 48 kHz, 30 fps.
+// - Vídeo hablando: se quitan las pausas largas (lib/cuts.ts) y la voz pasa por
+//   filtro de graves, reducción de ruido y compresión suave.
+// - Música 12 dB por debajo de la voz, se agacha al hablar, entra en 0,6 s y
+//   sale en 1,5 s. Máster final a -14 LUFS / -1,5 dBTP medido sobre el MP4.
 
 import { spawn } from 'node:child_process';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { SIZE_RATIO } from '../lib/overlays.ts';
+import { totalLength } from '../lib/cuts.ts';
+
+// Cadena de voz para los vídeos hablando.
+export const VOICE_CHAIN = 'highpass=f=80,afftdn=nf=-30:nr=8,acompressor=threshold=-20dB:ratio=2.5:attack=8:release=140:makeup=2';
+export const MASTER = { lufs: -14, truePeak: -1.5, lra: 11 };
+const AUDIO_FADE_S = 0.012; // en cada corte, para que no haga "clic"
 
 export const OUT_W = 1080;
 export const OUT_H = 1920;
@@ -68,7 +78,9 @@ export function buildRenderArgs({
   durationS,
   fontFile = DEFAULT_FONT,
   subsFile = null,
-  overlays = [], // [{ file, start_s, end_s, position, size }] en tiempos del clip original
+  overlays = [], // [{ file, start_s, end_s, position, size }] en tiempos del clip (ya cortado, si hay cortes)
+  segments = null, // vídeo hablando: tramos del original que se quedan (lib/cuts.ts)
+  musicStartS = 0, // desde dónde suena la música (su parte con energía)
 }) {
   if (kind !== 'broll' && kind !== 'talking') throw new Error(`kind inválido: ${kind}`);
   if (!(color in COLOR_FILTERS)) throw new Error(`color inválido: ${color}`);
@@ -77,8 +89,11 @@ export function buildRenderArgs({
   if (!(durationS > 0)) throw new Error('durationS es obligatorio');
   if (subsFile && kind !== 'talking') throw new Error('los subtítulos son para vídeos hablando');
 
+  if (segments && kind !== 'talking') throw new Error('los cortes son para vídeos hablando');
+  const cut = Array.isArray(segments) && segments.length > 0;
   const speed = kind === 'broll' ? PACE_SPEED[pace] : 1;
-  const outDuration = +(durationS / speed).toFixed(3);
+  const outDuration = cut ? totalLength(segments) : +(durationS / speed).toFixed(3);
+  if (!(outDuration > 0)) throw new Error('el vídeo se queda sin duración');
 
   const v = [
     `scale=${OUT_W}:${OUT_H}:force_original_aspect_ratio=increase`,
@@ -113,15 +128,36 @@ export function buildRenderArgs({
   if (subsFile) top.push(`ass=filename='${subsFile}':fontsdir='${path.dirname(fontFile)}'`);
   top.push('fps=30', 'format=yuv420p');
 
-  const fadeStart = Math.max(0, outDuration - 0.8).toFixed(3);
   const args = ['-hide_banner', '-loglevel', 'error', '-y', '-i', input];
-  if (music) args.push('-stream_loop', '-1', '-i', music);
+  if (music) {
+    if (musicStartS > 0) args.push('-ss', String(+musicStartS.toFixed(3)));
+    args.push('-stream_loop', '-1', '-i', music);
+  }
 
   // Fotos / logo: cada una es una entrada más y se pinta solo entre sus segundos.
   // Con el ritmo cambiado (clips de fondo), los tiempos se ajustan a la velocidad.
   const graph = [];
   let last = 'base';
-  graph.push(`[0:v]${v.join(',')}[base]`);
+  let srcV = '0:v';
+  let srcA = '0:a';
+  if (cut) {
+    // Cada tramo se recorta y se pegan todos; el audio con un fundido mínimo en cada corte.
+    const parts = [];
+    segments.forEach((sg, i) => {
+      const len = +(sg.end - sg.start).toFixed(3);
+      const outSt = Math.max(0, len - AUDIO_FADE_S).toFixed(3);
+      graph.push(`[0:v]trim=start=${sg.start}:end=${sg.end},setpts=PTS-STARTPTS[cv${i}]`);
+      graph.push(
+        `[0:a]atrim=start=${sg.start}:end=${sg.end},asetpts=PTS-STARTPTS,` +
+          `afade=t=in:d=${AUDIO_FADE_S},afade=t=out:st=${outSt}:d=${AUDIO_FADE_S}[ca${i}]`
+      );
+      parts.push(`[cv${i}][ca${i}]`);
+    });
+    graph.push(`${parts.join('')}concat=n=${segments.length}:v=1:a=1[cutv][cuta]`);
+    srcV = 'cutv';
+    srcA = 'cuta';
+  }
+  graph.push(`[${srcV}]${v.join(',')}[base]`);
   const firstImg = music ? 2 : 1;
   overlays.forEach((o, i) => {
     if (!(o.size in SIZE_RATIO)) throw new Error(`tamaño inválido: ${o.size}`);
@@ -144,18 +180,23 @@ export function buildRenderArgs({
   });
   graph.push(`[${last}]${top.join(',')}[v]`);
 
+  const fadeOut = Math.min(1.5, outDuration / 3);
+  const fadeOutSt = Math.max(0, outDuration - fadeOut).toFixed(3);
+  const musicChain = (fadeIn) =>
+    `[1:a]atrim=0:${outDuration},asetpts=PTS-STARTPTS,aformat=channel_layouts=stereo,` +
+    `afade=t=in:d=${fadeIn},afade=t=out:st=${fadeOutSt}:d=${fadeOut.toFixed(3)}`;
   if (kind === 'broll') {
     // Solo la música: el audio del clip (input 0) no se mapea nunca.
-    graph.push(`[1:a]atrim=0:${outDuration},asetpts=PTS-STARTPTS,afade=t=out:st=${fadeStart}:d=0.8,volume=0.9[a]`);
+    graph.push(`${musicChain(0.2)}[a]`);
   } else if (music) {
     graph.push(
-      '[0:a]asplit=2[voz1][voz2]',
-      '[1:a]volume=0.25[m]',
-      '[m][voz1]sidechaincompress=threshold=0.03:ratio=10:attack=20:release=300[mduck]',
+      `[${srcA}]${VOICE_CHAIN},aformat=channel_layouts=stereo,asplit=2[voz1][voz2]`,
+      `${musicChain(0.6)},volume=0.25[m]`, // ~12 dB por debajo de la voz
+      '[m][voz1]sidechaincompress=threshold=0.02:ratio=4:attack=40:release=450[mduck]', // ~7 dB menos al hablar
       '[voz2][mduck]amix=inputs=2:duration=first:normalize=0[a]'
     );
   } else {
-    graph.push('[0:a]anull[a]');
+    graph.push(`[${srcA}]${VOICE_CHAIN}[a]`);
   }
 
   args.push(
@@ -197,8 +238,42 @@ export async function probe(file) {
   };
 }
 
+/** Mide la sonoridad integrada (LUFS) y el pico real de un fichero. */
+export async function measureLoudness(file, extra = '') {
+  const af = `loudnorm=I=${MASTER.lufs}:TP=${MASTER.truePeak}:LRA=${MASTER.lra}${extra}:print_format=json`;
+  const { err } = await run('ffmpeg', ['-hide_banner', '-nostats', '-i', file, '-vn', '-af', af, '-f', 'null', '-']);
+  const json = err.slice(err.lastIndexOf('{'), err.lastIndexOf('}') + 1);
+  return JSON.parse(json);
+}
+
+/**
+ * Máster en dos pasadas (solo audio; el vídeo se copia tal cual): mide y
+ * corrige a -14 LUFS / -1,5 dBTP. Devuelve la medida del resultado final.
+ */
+export async function masterAudio(input, output) {
+  const m = await measureLoudness(input);
+  const I = Number(m.input_i);
+  if (!Number.isFinite(I) || I < -70) {
+    // Sin audio audible: no hay nada que normalizar.
+    await run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-i', input, '-c', 'copy', '-movflags', '+faststart', output]);
+    return null;
+  }
+  const af =
+    `loudnorm=I=${MASTER.lufs}:TP=${MASTER.truePeak}:LRA=${MASTER.lra}` +
+    `:measured_I=${m.input_i}:measured_TP=${m.input_tp}:measured_LRA=${m.input_lra}` +
+    `:measured_thresh=${m.input_thresh}:offset=${m.target_offset}:linear=true`;
+  await run('ffmpeg', [
+    '-hide_banner', '-loglevel', 'error', '-y', '-i', input,
+    '-map', '0:v', '-map', '0:a', '-c:v', 'copy', '-af', af,
+    '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-ac', '2', '-movflags', '+faststart', output,
+  ]);
+  return measureLoudness(output);
+}
+
 /** Renderiza una variante. Devuelve la ruta de salida. */
-export async function renderVariant({ input, output, kind, music, phrase = '', color, pace, fontFile, subtitlesAss = null, overlays = [] }) {
+export async function renderVariant({
+  input, output, kind, music, phrase = '', color, pace, fontFile, subtitlesAss = null, overlays = [], segments = null, musicStartS = 0,
+}) {
   const { durationS, hasAudio } = await probe(input);
   if (kind === 'talking' && !hasAudio) throw new Error('el vídeo hablando no tiene audio');
   const dir = await mkdtemp(path.join(tmpdir(), 'studio-'));
@@ -215,7 +290,11 @@ export async function renderVariant({ input, output, kind, music, phrase = '', c
       subsFile = path.join(dir, 'subs.ass');
       await writeFile(subsFile, subtitlesAss, 'utf8');
     }
-    await run('ffmpeg', buildRenderArgs({ input, output, kind, music, lineFiles, color, pace, durationS, fontFile, subsFile, overlays }));
+    const raw = path.join(dir, 'raw.mp4');
+    await run('ffmpeg', buildRenderArgs({
+      input, output: raw, kind, music, lineFiles, color, pace, durationS, fontFile, subsFile, overlays, segments, musicStartS,
+    }));
+    await masterAudio(raw, output);
     return output;
   } finally {
     await rm(dir, { recursive: true, force: true });

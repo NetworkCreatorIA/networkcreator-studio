@@ -48,3 +48,16 @@ test('sin librería usa la carpeta del servidor, aunque sea de otro estilo', asy
   const empty = createMusicPicker({ supabase: fakeSupabase([], []), musicDir: undefined, cacheDir: base });
   await assert.rejects(() => empty('chill'), /No hay música/);
 });
+
+import { bestMusicStart } from './music.mjs';
+
+test('bestMusicStart: empieza donde hay energía, no en el 0', () => {
+  // 40 s: intro flojo 0-10 s, fuerte 10-30 s, flojo al final.
+  const rms = Array.from({ length: 80 }, (_, i) => (i >= 20 && i < 60 ? 0.5 : 0.05));
+  assert.equal(bestMusicStart(rms, 12), 10);
+});
+
+test('bestMusicStart: pista corta o vacía → 0', () => {
+  assert.equal(bestMusicStart([], 10), 0);
+  assert.equal(bestMusicStart(Array(20).fill(0.3), 10), 0); // 10 s de pista para 10 s de vídeo
+});

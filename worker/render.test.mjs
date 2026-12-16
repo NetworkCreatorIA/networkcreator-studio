@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { buildRenderArgs, renderVariant, probe, run, wrapPhrase } from './render.mjs';
+import { buildRenderArgs, renderVariant, probe, run, wrapPhrase, measureLoudness } from './render.mjs';
 
 let dir;
 const f = (name) => path.join(dir, name);
@@ -102,4 +102,32 @@ test('fotos: la imagen sale solo entre sus segundos (y se ajusta al ritmo)', asy
   const [rs0] = await centerRGB(slow, 1.1);
   assert.ok(rs > 200, `con ritmo lento la foto sigue en su momento (${rs})`);
   assert.ok(rs0 < 30, `no debería salir antes (${rs0})`);
+});
+
+test('vídeo hablando con cortes: dura lo que suman los tramos', async () => {
+  const out = f('cortado.mp4');
+  await renderVariant({
+    input: f('clip.mp4'), output: out, kind: 'talking', music: f('musica.m4a'), musicStartS: 0.5,
+    segments: [{ start: 0, end: 1.1 }, { start: 2.9, end: 4 }],
+  });
+  const { durationS } = await probe(out);
+  assert.ok(Math.abs(durationS - 2.2) < 0.15, `dura ${durationS}`);
+});
+
+test('máster: el MP4 final sale a -14 LUFS y el pico por debajo de -1 dB', async () => {
+  const out = f('master.mp4');
+  await renderVariant({ input: f('clip.mp4'), output: out, kind: 'talking' });
+  const m = await measureLoudness(out);
+  assert.ok(Math.abs(Number(m.input_i) + 14) <= 1, `LUFS ${m.input_i}`);
+  assert.ok(Number(m.input_tp) <= -1, `pico ${m.input_tp}`);
+});
+
+test('la música empieza donde se le pide y los cortes son solo para vídeos hablando', () => {
+  const args = buildRenderArgs({ input: 'a.mp4', output: 'b.mp4', kind: 'broll', music: 'm.mp3', durationS: 5, musicStartS: 12 });
+  const i = args.indexOf('m.mp3');
+  assert.deepEqual(args.slice(i - 5, i + 1), ['-ss', '12', '-stream_loop', '-1', '-i', 'm.mp3']);
+  assert.throws(
+    () => buildRenderArgs({ input: 'a', output: 'b', kind: 'broll', music: 'm', durationS: 5, segments: [{ start: 0, end: 1 }] }),
+    /hablando/
+  );
 });

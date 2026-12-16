@@ -92,7 +92,9 @@ const assText = (t) => String(t).replace(/[{}]/g, '').replace(/\\/g, '/').replac
 export function buildAss(chunks, { style = 'clasico', font = process.env.STUDIO_SUB_FONT || 'Inter ExtraBold' } = {}) {
   const st = SUB_STYLES[style];
   if (!st) throw new Error(`estilo de subtítulos inválido: ${style}`);
-  const marginV = Math.round(OUT_H * 0.3); // por encima de la interfaz de Instagram
+  // A la altura del pecho (franja 1260-1520 px), lejos de la cara y por encima
+  // de la interfaz de Instagram; un poco más de margen a la derecha (botones).
+  const marginV = 460;
   const head = [
     '[Script Info]',
     'ScriptType: v4.00+',
@@ -103,7 +105,7 @@ export function buildAss(chunks, { style = 'clasico', font = process.env.STUDIO_
     '',
     '[V4+ Styles]',
     'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
-    `Style: Sub,${font},84,${st.text},${st.text},&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,6,2,2,90,90,${marginV},1`,
+    `Style: Sub,${font},84,${st.text},${st.text},&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,6,2,2,80,150,${marginV},1`,
     '',
     '[Events]',
     'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',

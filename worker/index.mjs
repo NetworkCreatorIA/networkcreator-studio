@@ -10,10 +10,11 @@ import { createClient } from '@supabase/supabase-js';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { renderVariant, probe, DEFAULT_FONT } from './render.mjs';
+import { renderVariant, probe, DEFAULT_FONT, PACE_SPEED } from './render.mjs';
 import { classifyClip } from './classify.mjs';
 import { transcribe, chunkWords, buildAss, detectSubFont, SUB_STYLES } from './subtitles.mjs';
-import { createMusicPicker } from './music.mjs';
+import { createMusicPicker, musicStartFor } from './music.mjs';
+import { planCuts, remapWords, mapTime, totalLength } from '../lib/cuts.ts';
 
 const BUCKET = 'studio-clips';
 const MAX_ATTEMPTS = 3;
@@ -47,15 +48,22 @@ async function renderJob({ variant_id }) {
     const music = clip.kind === 'broll' || p.music ? await pickMusic(p.music || 'energetica') : null;
     const output = path.join(dir, 'out.mp4');
 
-    // Vídeos hablando: se transcribe una vez por clip y se guarda.
+    // Vídeos hablando: se transcribe una vez por clip y se guarda. Con las
+    // palabras se quitan las pausas largas y se ponen los subtítulos.
     let subtitlesAss = null;
-    if (clip.kind === 'talking' && p.subs && p.subs in SUB_STYLES) {
+    let segments = null;
+    const { durationS } = await probe(input);
+    if (clip.kind === 'talking') {
       let transcript = clip.transcript;
       if (!transcript) {
         transcript = await transcribe(input);
         await supabase.from('studio_clips').update({ transcript }).eq('id', clip.id);
       }
-      if (transcript.words?.length) subtitlesAss = buildAss(chunkWords(transcript.words), { style: p.subs });
+      const words = transcript.words ?? [];
+      if (words.length) {
+        segments = planCuts(words, durationS);
+        if (p.subs && p.subs in SUB_STYLES) subtitlesAss = buildAss(chunkWords(remapWords(words, segments)), { style: p.subs });
+      }
     }
 
     // Fotos / logo que el usuario puso en este clip.
@@ -76,12 +84,21 @@ async function renderJob({ variant_id }) {
         if (img.error) throw img.error;
         const file = path.join(dir, `img${i}${path.extname(sp)}`);
         await writeFile(file, Buffer.from(await img.data.arrayBuffer()));
-        overlays.push({ ...o, file });
+        // Con cortes, sus segundos pasan a los del vídeo ya cortado.
+        overlays.push(segments ? { ...o, start_s: mapTime(segments, o.start_s), end_s: mapTime(segments, o.end_s), file } : { ...o, file });
       }
     }
 
+    // La música empieza en su parte con energía (según lo que dure el vídeo).
+    let musicStartS = 0;
+    if (music) {
+      const speed = clip.kind === 'broll' ? PACE_SPEED[p.pace] ?? 1 : 1;
+      const need = segments ? totalLength(segments) : durationS / speed;
+      musicStartS = await musicStartFor(music, need + 2);
+    }
+
     await renderVariant({
-      input, output, kind: clip.kind, music, phrase: p.phrase, color: p.color, pace: p.pace, subtitlesAss, overlays,
+      input, output, kind: clip.kind, music, phrase: p.phrase, color: p.color, pace: p.pace, subtitlesAss, overlays, segments, musicStartS,
     });
 
     const outPath = `${variant.user_id}/out/${variant.id}.mp4`;
