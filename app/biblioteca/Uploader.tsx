@@ -87,6 +87,9 @@ export default function Uploader({ userId, idea }: { userId: string; idea?: { id
   return (
     <section aria-label="Añadir clips" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <span className="eyebrow" style={{ color: 'var(--muted)' }}>Añadir clips</span>
+      <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+        Sube 2 o 3 clips a la vez: cada uno da 10 vídeos distintos y así vemos cuál funciona mejor. Se crean solos al subirlos.
+      </p>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
         {OPTIONS.map((o) => (
           <button

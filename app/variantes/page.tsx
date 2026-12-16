@@ -83,19 +83,12 @@ export default async function VariantesPage({ searchParams }: { searchParams: { 
             ))}
           </nav>
 
-          <GenerateForm
-            key={selected.id}
-            clipId={selected.id}
-            kind={selected.kind as 'broll' | 'talking'}
-            hasPlan={!!profile && profile.plan !== 'none'}
-            profileComplete={isProfileComplete(profile as ContentProfile | null)}
-            formats={[...TREND_FORMATS]}
-          />
+
 
           <section style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <h2 style={{ fontSize: 18 }}>Variantes de este clip</h2>
+            <h2 style={{ fontSize: 18 }}>Los vídeos de este clip</h2>
             {!vlist.length ? (
-              <p className="muted" style={{ margin: 0 }}>Aún ninguna.</p>
+              <p className="muted" style={{ margin: 0 }}>Se están creando solos. Si tarda, vuelve a la Biblioteca para que se lancen.</p>
             ) : (
               <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 10 }}>
                 {vlist.map((v) => {
@@ -126,6 +119,20 @@ export default async function VariantesPage({ searchParams }: { searchParams: { 
               </ul>
             )}
           </section>
+
+          <details className="card" style={{ padding: 12 }}>
+            <summary style={{ cursor: 'pointer', fontWeight: 600, fontSize: 14 }}>Hacer otros 10 a mi gusto (frase, color, música, ritmo)</summary>
+            <div style={{ marginTop: 12 }}>
+            <GenerateForm
+              key={selected.id}
+              clipId={selected.id}
+              kind={selected.kind as 'broll' | 'talking'}
+              hasPlan={!!profile && profile.plan !== 'none'}
+              profileComplete={isProfileComplete(profile as ContentProfile | null)}
+              formats={[...TREND_FORMATS]}
+            />
+            </div>
+          </details>
         </>
       )}
     </main>

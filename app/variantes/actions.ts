@@ -26,6 +26,60 @@ const only = <T,>(xs: unknown, all: readonly T[]) => (Array.isArray(xs) ? xs.fil
 export async function generateVariants(input: GenerateInput): Promise<GenerateResult> {
   try {
     const { supabase, userId } = await requireUser();
+    return await createVariants(supabase, userId, input);
+  } catch (e) {
+    console.error('generateVariants', e);
+    return { ok: false, error: 'No se han podido generar las variantes. Prueba otra vez.' };
+  }
+}
+
+/** Opciones por defecto: todo variado, la IA elige frases y formatos en tendencia. */
+const AUTO: Omit<GenerateInput, 'clipId'> = {
+  description: '',
+  formats: [...TREND_FORMATS],
+  colors: [...COLORS],
+  music: [...MUSIC_STYLES],
+  paces: [...PACES],
+  subs: [...SUB_STYLES],
+  talkingMusic: true,
+};
+
+/**
+ * Las 10 variantes de un clip recién analizado, sin que el usuario elija nada.
+ * Se marca autogen_at de forma atómica: aunque se llame dos veces, se genera una.
+ */
+export async function autoGenerate(clipId: string): Promise<GenerateResult | { ok: true; created: 0; skipped: true }> {
+  const { supabase, userId } = await requireUser();
+  const admin = createAdminClient();
+  const { data: claimed } = await admin
+    .from('studio_clips')
+    .update({ autogen_at: new Date().toISOString() })
+    .eq('id', clipId)
+    .eq('user_id', userId)
+    .eq('status', 'ready')
+    .in('kind', ['broll', 'talking'])
+    .is('autogen_at', null)
+    .select('id');
+  if (!claimed?.length) return { ok: true, created: 0, skipped: true };
+  const { count } = await admin.from('studio_variants').select('id', { count: 'exact', head: true }).eq('clip_id', clipId);
+  if (count) return { ok: true, created: 0, skipped: true };
+  let r: GenerateResult;
+  try {
+    r = await createVariants(supabase, userId, { clipId, ...AUTO });
+  } catch (e) {
+    console.error('autoGenerate', e);
+    r = { ok: false, error: 'No se han podido crear los vídeos. Lo reintentamos al volver a entrar.' };
+  }
+  // Si falla, se quita la marca para reintentar la próxima vez.
+  if (!r.ok) await admin.from('studio_clips').update({ autogen_at: null }).eq('id', clipId);
+  revalidatePath('/biblioteca');
+  return r;
+}
+
+type Supa = Awaited<ReturnType<typeof requireUser>>['supabase'];
+
+async function createVariants(supabase: Supa, userId: string, input: GenerateInput): Promise<GenerateResult> {
+  {
 
     const { data: profile } = await supabase
       .from('studio_profiles')
@@ -126,8 +180,5 @@ export async function generateVariants(input: GenerateInput): Promise<GenerateRe
     revalidatePath('/variantes');
     revalidatePath('/hoy');
     return { ok: true, created: created.length };
-  } catch (e) {
-    console.error('generateVariants', e);
-    return { ok: false, error: 'No se han podido generar las variantes. Prueba otra vez.' };
   }
 }
