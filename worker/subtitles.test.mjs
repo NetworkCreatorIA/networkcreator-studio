@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { buildAss, chunkWords, parseWhisperWords, transcribe } from './subtitles.mjs';
-import { renderVariant, run } from './render.mjs';
+import { buildAss, chunkWords, detectSubFont, parseWhisperWords, transcribe } from './subtitles.mjs';
+import { renderVariant, run, DEFAULT_FONT } from './render.mjs';
 
 const W = (text, start, end) => ({ text, start, end });
 
@@ -64,6 +64,7 @@ const f = (n) => path.join(dir, n);
 
 before(async () => {
   dir = await mkdtemp(path.join(tmpdir(), 'studio-subs-'));
+  if (!process.env.STUDIO_SUB_FONT) process.env.STUDIO_SUB_FONT = await detectSubFont(DEFAULT_FONT);
   await run('ffmpeg', ['-y', '-loglevel', 'error',
     '-f', 'lavfi', '-i', 'color=c=black:size=1080x1920:rate=30:duration=3',
     '-f', 'lavfi', '-i', 'sine=frequency=300:duration=3',
@@ -85,7 +86,8 @@ test('vídeo hablando: los subtítulos salen quemados en el vídeo', async () =>
   const con = await subtitleBandLuma(f('con.mp4'));
   const sin = await subtitleBandLuma(f('sin.mp4'));
   assert.ok(sin < 20, `sin subtítulos debería ser negro (${sin})`);
-  assert.ok(con > sin + 8, `no se ven los subtítulos (${con} vs ${sin})`);
+  // Con la fuente buena (ExtraBold) la franja se ilumina bastante más que con una de repuesto fina.
+  assert.ok(con > sin + 8, `no se ven los subtítulos (${con} vs ${sin}); ¿falta la fuente "${process.env.STUDIO_SUB_FONT}"?`);
 });
 
 test('clip de fondo: no admite subtítulos', async () => {

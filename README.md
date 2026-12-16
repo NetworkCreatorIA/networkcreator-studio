@@ -45,7 +45,8 @@ con su cuenta de siempre. Todas las tablas nuevas llevan el prefijo `studio_`.
 2. Copiar `.env.example` a `.env.local` y rellenarlo.
 3. `npm install`, luego `npm run dev`.
 4. Worker (necesita `ffmpeg`): `npm run worker`.
-5. Subtítulos: compilar [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (`whisper-cli`) y bajar un
+5. En un servidor, mejor con Docker (ver "Worker en un servidor" abajo).
+6. Subtítulos sin Docker: compilar [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (`whisper-cli`) y bajar un
    modelo multilingüe (`ggml-small.bin` recomendado para español; `base` se queda corto).
    Variables del worker: `STUDIO_WHISPER_BIN` y `STUDIO_WHISPER_MODEL`. Cada clip se transcribe
    una sola vez y se guarda en `studio_clips.transcript`.
@@ -56,3 +57,26 @@ con su cuenta de siempre. Todas las tablas nuevas llevan el prefijo `studio_`.
 npm test          # hashtags, planes y render real con FFmpeg
 npm run typecheck
 ```
+
+## Worker en un servidor (Docker)
+
+La imagen lleva todo dentro: Node 22, FFmpeg con libass, la fuente Inter, whisper.cpp
+(v1.9.6) con el modelo `small` y el modelo de voz Silero. Vale cualquier VPS x86 con
+Docker. Para empezar va bien uno de 4 vCPU y 8 GB.
+
+```bash
+git clone https://github.com/NetworkCreatorIA/networkcreator-studio && cd networkcreator-studio/worker
+cp .env.example .env          # pon SUPABASE_SERVICE_ROLE_KEY
+mkdir -p music/energetica music/chill music/epica music/lofi   # SOLO música con licencia
+docker compose up -d --build  # la primera vez tarda (compila whisper y baja el modelo)
+docker compose logs -f        # "Worker de Studio en marcha (…)"
+```
+
+- Actualizar: `git pull && docker compose up -d --build`. Al parar, el worker acaba el vídeo que
+  está haciendo antes de salir (hasta 15 min). Si se cae a mitad, el trabajo se recoge solo a los 30 min.
+- `STUDIO_CONCURRENCY`: vídeos a la vez (más o menos 1 por cada 2 núcleos).
+- Servidor ARM: `docker compose build --build-arg WHISPER_CPU_FLAGS=-DGGML_NATIVE=OFF`.
+- Probar la imagen: `docker build -f worker/Dockerfile --target test .` (desde la raíz) pasa los tests dentro.
+
+Tiempos medidos en 4 vCPU, para un clip de 17 s: transcribir unos 9 s (una vez por clip),
+render de vídeo hablando unos 20 s y render de clip de fondo unos 5 s por variante.

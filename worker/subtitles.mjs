@@ -21,6 +21,20 @@ export const SUB_STYLES = {
   marca: { text: '&H00FFFFFF', active: '&H00FFD08F' }, // #8fd0ff
 };
 
+/**
+ * Nombre con el que libass encuentra la fuente de los subtítulos. Cambia según
+ * la versión de Inter ("Inter ExtraBold" / "Inter Extra Bold"), así que se lee
+ * del propio fichero. Si no se puede, se usa el de siempre.
+ */
+export async function detectSubFont(fontFile) {
+  try {
+    const { out } = await run('fc-scan', ['--format', '%{fullname[0]}', fontFile]);
+    return out.trim() || 'Inter ExtraBold';
+  } catch {
+    return 'Inter ExtraBold';
+  }
+}
+
 /** Transcribe el audio del vídeo. Devuelve { language, words: [{ start, end, text }] } en segundos. */
 export async function transcribe(input, opts = {}) {
   const bin = opts.bin || process.env.STUDIO_WHISPER_BIN || 'whisper-cli';

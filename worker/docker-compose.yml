@@ -1,0 +1,17 @@
+# En el servidor:  cd worker && docker compose up -d --build
+# Variables en worker/.env (ver worker/.env.example). Música con licencia en worker/music/<estilo>/.
+services:
+  worker:
+    build:
+      context: ..
+      dockerfile: worker/Dockerfile
+    image: studio-worker
+    env_file: .env
+    volumes:
+      - ./music:/music:ro
+    restart: unless-stopped
+    # Al parar, termina el vídeo que está haciendo antes de salir.
+    stop_grace_period: 15m
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }

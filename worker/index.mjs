@@ -10,9 +10,9 @@ import { createClient } from '@supabase/supabase-js';
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { renderVariant, probe } from './render.mjs';
+import { renderVariant, probe, DEFAULT_FONT } from './render.mjs';
 import { classifyClip } from './classify.mjs';
-import { transcribe, chunkWords, buildAss, SUB_STYLES } from './subtitles.mjs';
+import { transcribe, chunkWords, buildAss, detectSubFont, SUB_STYLES } from './subtitles.mjs';
 
 const BUCKET = 'studio-clips';
 const MAX_ATTEMPTS = 3;
@@ -194,17 +194,37 @@ async function tick() {
   return true;
 }
 
-async function main() {
-  console.log('Worker de Studio en marcha');
-  for (;;) {
+// Varios vídeos a la vez (STUDIO_CONCURRENCY). Al recibir SIGTERM (docker stop,
+// despliegue) deja de coger trabajos, termina los que tiene y sale.
+let stopping = false;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function loop(n) {
+  while (!stopping) {
     let worked = false;
     try {
       worked = await tick();
     } catch (e) {
-      console.error('[worker]', e?.message ?? e);
+      console.error(`[worker ${n}]`, e?.message ?? e);
     }
-    if (!worked) await new Promise((r) => setTimeout(r, IDLE_MS));
+    if (!worked && !stopping) await sleep(IDLE_MS);
   }
+}
+
+async function main() {
+  const concurrency = Math.max(1, Math.min(8, Number(process.env.STUDIO_CONCURRENCY) || 1));
+  for (const sig of ['SIGTERM', 'SIGINT']) {
+    process.on(sig, () => {
+      if (stopping) process.exit(1); // segundo aviso: salir ya
+      stopping = true;
+      console.log(`${sig}: termino lo que estoy haciendo y salgo`);
+    });
+  }
+  if (!process.env.STUDIO_SUB_FONT) process.env.STUDIO_SUB_FONT = await detectSubFont(DEFAULT_FONT);
+  console.log(`Worker de Studio en marcha (${concurrency} a la vez, subtítulos en "${process.env.STUDIO_SUB_FONT}")`);
+  await Promise.all(Array.from({ length: concurrency }, (_, i) => loop(i + 1)));
+  console.log('Worker parado');
+  process.exit(0);
 }
 
 main();

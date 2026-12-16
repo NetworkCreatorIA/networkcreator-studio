@@ -1,0 +1,78 @@
+# syntax=docker/dockerfile:1
+# Worker de Network Creator Studio: render (FFmpeg), clasificación (Silero VAD)
+# y subtítulos (whisper.cpp). Se construye desde la raíz del repo:
+#   docker build -f worker/Dockerfile -t studio-worker .
+# Para probarlo:  docker build -f worker/Dockerfile --target test .
+
+ARG NODE_IMAGE=node:22-bookworm-slim
+
+# ---- whisper.cpp + modelo -----------------------------------------------------
+FROM debian:bookworm-slim AS whisper
+ARG WHISPER_REF=v1.9.6
+# Modelo multilingüe: "small" es el equilibrio para español (base se queda corto, medium va lento en CPU).
+ARG WHISPER_MODEL=small
+# Binario portable para VPS x86 modernos (AVX2). En ARM, pasa WHISPER_CPU_FLAGS="-DGGML_NATIVE=OFF".
+ARG WHISPER_CPU_FLAGS="-DGGML_NATIVE=OFF -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON"
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends git cmake g++ make ca-certificates curl \
+ && rm -rf /var/lib/apt/lists/*
+RUN git clone --depth 1 --branch "$WHISPER_REF" https://github.com/ggml-org/whisper.cpp /src
+RUN cmake -S /src -B /build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+      -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF $WHISPER_CPU_FLAGS \
+ && cmake --build /build -j"$(nproc)" --target whisper-cli
+RUN curl -fsSL --retry 3 -o /ggml-model.bin \
+      "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-${WHISPER_MODEL}.bin" \
+ && test "$(stat -c %s /ggml-model.bin)" -gt 50000000
+
+# ---- dependencias de Node -----------------------------------------------------
+FROM ${NODE_IMAGE} AS deps
+WORKDIR /app/worker
+COPY worker/package.json worker/package-lock.json ./
+# onnxruntime trae binarios de todas las plataformas y de GPU (CUDA/TensorRT).
+# Aquí todo va por CPU: dejamos solo Linux de esta arquitectura (~300 MB menos).
+ENV ONNXRUNTIME_NODE_INSTALL_CUDA=skip
+RUN npm ci --omit=dev \
+ && ARCH="$(node -p process.arch)" \
+ && find node_modules/onnxruntime-node/bin -mindepth 2 -maxdepth 2 ! -name linux -exec rm -rf {} + \
+ && find node_modules/onnxruntime-node/bin -mindepth 3 -maxdepth 3 ! -name "$ARCH" -exec rm -rf {} + \
+ && rm -f node_modules/onnxruntime-node/bin/*/linux/*/libonnxruntime_providers_cuda.so \
+          node_modules/onnxruntime-node/bin/*/linux/*/libonnxruntime_providers_tensorrt.so
+
+# ---- imagen final -------------------------------------------------------------
+FROM ${NODE_IMAGE} AS runtime
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ffmpeg fonts-inter tini ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+COPY --from=whisper /build/bin/whisper-cli /usr/local/bin/whisper-cli
+COPY --from=whisper /ggml-model.bin /models/ggml-model.bin
+
+WORKDIR /app
+# lib/*.ts se cargan tal cual (Node 22 quita los tipos); necesitan "type": "module".
+RUN echo '{"type":"module","private":true}' > /app/package.json
+COPY lib/transcript.ts lib/overlays.ts ./lib/
+COPY --from=deps /app/worker/node_modules ./worker/node_modules
+COPY worker/package.json worker/index.mjs worker/render.mjs worker/classify.mjs worker/subtitles.mjs ./worker/
+COPY worker/models ./worker/models
+
+ENV NODE_ENV=production \
+    STUDIO_WHISPER_BIN=whisper-cli \
+    STUDIO_WHISPER_MODEL=/models/ggml-model.bin \
+    STUDIO_MUSIC_DIR=/music \
+    STUDIO_FONT=/usr/share/fonts/opentype/inter/Inter-ExtraBold.otf
+
+# Comprobación al construir: carga los módulos y las herramientas responden.
+RUN node -e "await import('/app/worker/subtitles.mjs'); await import('/app/worker/classify.mjs')" \
+ && ffmpeg -hide_banner -filters | grep -q ' ass ' \
+ && whisper-cli --help > /dev/null 2>&1
+
+USER node
+ENTRYPOINT ["/usr/bin/tini", "--"]
+CMD ["node", "worker/index.mjs"]
+
+# ---- tests dentro de la imagen (no se despliega) ------------------------------
+FROM runtime AS test
+USER root
+COPY worker/*.test.mjs ./worker/
+COPY worker/fixtures ./worker/fixtures
+USER node
+RUN node --test worker/*.test.mjs

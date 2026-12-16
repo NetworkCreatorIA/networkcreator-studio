@@ -6,3 +6,4 @@ node_modules/
 next-env.d.ts
 worker/tmp/
 worker/node_modules/
+worker/music/
