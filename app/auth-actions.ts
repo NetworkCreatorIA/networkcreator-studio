@@ -29,7 +29,7 @@ export async function signup(formData: FormData) {
   const { data, error } = await supabase.auth.signUp({
     email: f.email,
     password: f.password,
-    options: { data: { name: f.name.trim() }, emailRedirectTo: studioUrl() },
+    options: { data: { name: f.name.trim() }, emailRedirectTo: `${studioUrl()}/auth/confirm` },
   });
   if (error) {
     back(
@@ -57,7 +57,7 @@ export async function requestReset(formData: FormData) {
   const email = String(formData.get('email') ?? '').trim().toLowerCase();
   if (!email) back('/forgot-password', 'error', 'Escribe tu email');
   const supabase = await createClient();
-  await supabase.auth.resetPasswordForEmail(email, { redirectTo: studioUrl() });
+  await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${studioUrl()}/auth/confirm?next=/update-password` });
   back('/forgot-password', 'message', 'Si hay una cuenta con ese email, te hemos mandado un enlace para cambiar la contraseña.');
 }
 
