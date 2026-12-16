@@ -29,7 +29,7 @@ Sin worker la web funciona, pero los clips se quedan en "Analizando" y las varia
 
 **A) Railway (lo más rápido, sin servidor):**
 1. railway.app → New Project → Deploy from GitHub → este repo.
-2. Settings → Build: **Dockerfile path** = `worker/Dockerfile` (o variable `RAILWAY_DOCKERFILE_PATH=worker/Dockerfile`).
+2. No hay que configurar el build: el `railway.json` del repo ya le dice que use `worker/Dockerfile`.
 3. Variables: `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `STUDIO_CONCURRENCY=2`.
 4. Plan con al menos 4 vCPU / 8 GB si podéis. La primera build tarda ~10 min (compila whisper).
 
@@ -54,19 +54,21 @@ Tiempos medidos con 4 vCPU: vídeo de fondo ~5 s, vídeo hablando ~20 s (más ~9
 
 > Tu cuenta actual ya tiene Pro activado.
 
-## 4. Música (5 min)
+## 4. La demo en el Zoom
+
+1. **Perfil**: descripción de vuestro contenido (≥30 palabras) y temas.
+2. **Ideas** → "Necesito ideas": guiones con gancho para grabar.
+3. **Biblioteca**: sube unos clips (de fondo y hablando). Se analizan solos (la página se actualiza sola).
+   Hasta que haya música (paso 5), las variantes se pueden hacer solo con vídeos **hablando** sin música;
+   con uno de fondo la app avisa de que falta música en vez de fallar.
+4. En un clip hablando: **Subtítulos y fotos** → corrige subtítulos, sube el logo y elige en qué segundo sale.
+5. **Variantes** → elige clip → Generar. En 1-2 min aparecen los 10 vídeos para ver y descargar.
+6. **Hoy**: el reparto del día (la publicación en Instagram llega cuando Meta apruebe).
+
+## 5. Último paso: música (5 min)
 
 **Equipo → Subir música**: elige estilo (Energética, Chill, Épica, Lo-fi) y selecciona varias pistas a la vez.
 Cada variante coge al azar una pista activa del estilo que le toque; si un estilo está vacío, usa otro.
 
 ⚠️ Música en tendencia = música con derechos de otros. Para probar entre vosotros vale;
 para clientes necesitáis licencia, o Instagram silenciará los vídeos.
-
-## 5. La demo en el Zoom
-
-1. **Perfil**: descripción de vuestro contenido (≥30 palabras) y temas.
-2. **Ideas** → "Necesito ideas": guiones con gancho para grabar.
-3. **Biblioteca**: sube unos clips (de fondo y hablando). Se analizan solos (la página se actualiza sola).
-4. En un clip hablando: **Subtítulos y fotos** → corrige subtítulos, sube el logo y elige en qué segundo sale.
-5. **Variantes** → elige clip → Generar. En 1-2 min aparecen los 10 vídeos para ver y descargar.
-6. **Hoy**: el reparto del día (la publicación en Instagram llega cuando Meta apruebe).

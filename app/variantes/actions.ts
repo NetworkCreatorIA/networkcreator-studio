@@ -71,6 +71,22 @@ export async function generateVariants(input: GenerateInput): Promise<GenerateRe
       talkingMusic: Boolean(input.talkingMusic),
     });
 
+    // Sin música en la librería los vídeos de fondo fallarían: mejor avisar ya.
+    if (plan.some((v) => v.music)) {
+      const { count: tracks } = await createAdminClient()
+        .from('studio_tracks')
+        .select('id', { count: 'exact', head: true })
+        .eq('active', true);
+      if (!tracks) {
+        return {
+          ok: false,
+          error: kind === 'broll'
+            ? 'Aún no hay música en la librería: súbela en Equipo → Subir música. Mientras, prueba con un vídeo hablando.'
+            : 'Aún no hay música en la librería: desmarca "con música" o súbela en Equipo.',
+        };
+      }
+    }
+
     const formats = only(input.formats, TREND_FORMATS as readonly string[]);
     // Si el vídeo hablando salió de una idea, el título y los hashtags salen de su guion.
     const idea = (Array.isArray(clip.idea) ? clip.idea[0] : clip.idea) as

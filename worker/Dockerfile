@@ -76,3 +76,7 @@ COPY worker/*.test.mjs ./worker/
 COPY worker/fixtures ./worker/fixtures
 USER node
 RUN node --test worker/*.test.mjs
+
+# ---- imagen final (la que se despliega por defecto, sin --target) ------------
+# Va la última para que Railway y docker compose construyan esta y no "test".
+FROM runtime AS app
