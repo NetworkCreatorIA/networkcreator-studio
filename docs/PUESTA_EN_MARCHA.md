@@ -33,6 +33,7 @@ Pasos en orden. Lo marcado como **(Claude)** lo hago yo en el código; el resto 
 | `HOTMART_PRODUCT_BASICO` | Paso 5 |
 | `HOTMART_PRODUCT_PRO` | Paso 5 |
 | `STUDIO_SITE_URL` | La URL de Studio sin barra final, p. ej. `https://studio.tudominio.com` |
+| `STUDIO_SYNC_TOKEN` | Clave larga inventada (`openssl rand -hex 24`): la usa el Mac para subir la música de su carpeta |
 | `STUDIO_ADMIN_EMAILS` | Tu email (y el de tu socio), separados por comas: ven la pestaña **Equipo** |
 
 - [ ] Dominio: por ejemplo `studio.tudominio.com` (Settings → Domains).

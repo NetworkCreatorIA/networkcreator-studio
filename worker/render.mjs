@@ -81,6 +81,7 @@ export function buildRenderArgs({
   overlays = [], // [{ file, start_s, end_s, position, size }] en tiempos del clip (ya cortado, si hay cortes)
   segments = null, // vídeo hablando: tramos del original que se quedan (lib/cuts.ts)
   musicStartS = 0, // desde dónde suena la música (su parte con energía)
+  musicGainDb = -12, // vídeo hablando: ganancia de la música para quedar ~12 dB bajo la voz (musicGainFor)
 }) {
   if (kind !== 'broll' && kind !== 'talking') throw new Error(`kind inválido: ${kind}`);
   if (!(color in COLOR_FILTERS)) throw new Error(`color inválido: ${color}`);
@@ -191,7 +192,7 @@ export function buildRenderArgs({
   } else if (music) {
     graph.push(
       `[${srcA}]${VOICE_CHAIN},aformat=channel_layouts=stereo,asplit=2[voz1][voz2]`,
-      `${musicChain(0.6)},volume=0.25[m]`, // ~12 dB por debajo de la voz
+      `${musicChain(0.6)},volume=${(+musicGainDb).toFixed(2)}dB[m]`, // ~12 dB por debajo de la voz
       '[m][voz1]sidechaincompress=threshold=0.02:ratio=4:attack=40:release=450[mduck]', // ~7 dB menos al hablar
       '[voz2][mduck]amix=inputs=2:duration=first:normalize=0[a]'
     );
@@ -270,9 +271,22 @@ export async function masterAudio(input, output) {
   return measureLoudness(output);
 }
 
+export const MUSIC_UNDER_VOICE_DB = 12;
+
+/**
+ * Ganancia (dB) para que la música quede 12 dB por debajo de la voz, sea cual
+ * sea el volumen de cada canción (las hay de -6 y de -16 LUFS). Puro.
+ */
+export function musicGainFor(voiceLufs, musicLufs) {
+  if (!Number.isFinite(voiceLufs) || !Number.isFinite(musicLufs) || voiceLufs < -70 || musicLufs < -70) return -12;
+  const g = voiceLufs - MUSIC_UNDER_VOICE_DB - musicLufs;
+  return Math.max(-40, Math.min(10, +g.toFixed(2)));
+}
+
 /** Renderiza una variante. Devuelve la ruta de salida. */
 export async function renderVariant({
   input, output, kind, music, phrase = '', color, pace, fontFile, subtitlesAss = null, overlays = [], segments = null, musicStartS = 0,
+  musicGainDb = -12,
 }) {
   const { durationS, hasAudio } = await probe(input);
   if (kind === 'talking' && !hasAudio) throw new Error('el vídeo hablando no tiene audio');
@@ -292,7 +306,7 @@ export async function renderVariant({
     }
     const raw = path.join(dir, 'raw.mp4');
     await run('ffmpeg', buildRenderArgs({
-      input, output: raw, kind, music, lineFiles, color, pace, durationS, fontFile, subsFile, overlays, segments, musicStartS,
+      input, output: raw, kind, music, lineFiles, color, pace, durationS, fontFile, subsFile, overlays, segments, musicStartS, musicGainDb,
     }));
     await masterAudio(raw, output);
     return output;

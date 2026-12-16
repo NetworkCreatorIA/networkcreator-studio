@@ -17,6 +17,7 @@ Unos 20-30 minutos. Lo completo está en [PUESTA_EN_MARCHA.md](PUESTA_EN_MARCHA.
 | `ANTHROPIC_API_KEY` | console.anthropic.com → API Keys (pon 20-50 € de saldo) |
 | `STUDIO_MODEL` | `claude-opus-5-5` |
 | `STUDIO_ADMIN_EMAILS` | `tuemail@…,emaildelsocio@…` |
+| `STUDIO_SYNC_TOKEN` | Una clave larga inventada. En el Terminal del Mac: `openssl rand -hex 24` |
 | `STUDIO_SITE_URL` | La URL que te dé Vercel, p. ej. `https://networkcreator-studio.vercel.app` |
 
 3. Deploy. Si la URL final cambia, actualiza `STUDIO_SITE_URL` y redespliega.
@@ -65,10 +66,27 @@ Tiempos medidos con 4 vCPU: vídeo de fondo ~5 s, vídeo hablando ~20 s (más ~9
 5. **Variantes** → elige clip → Generar. En 1-2 min aparecen los 10 vídeos para ver y descargar.
 6. **Hoy**: el reparto del día (la publicación en Instagram llega cuando Meta apruebe).
 
-## 5. Último paso: música (5 min)
+## 5. Último paso: música (automática desde el Mac)
 
-**Equipo → Subir música**: elige estilo (Energética, Chill, Épica, Lo-fi) y selecciona varias pistas a la vez.
-Cada variante coge al azar una pista activa del estilo que le toque; si un estilo está vacío, usa otro.
+Lo que metas en `Documentos/Reels con Claude/Música/` se sube solo a la app.
+
+1. En el Mac, abre Terminal en la carpeta del repo (o descarga `scripts/mac/` de GitHub) y ejecuta:
+   ```bash
+   bash scripts/mac/instalar-sync-musica.sh https://TU-STUDIO.vercel.app EL_STUDIO_SYNC_TOKEN
+   ```
+2. La primera vez sube las 29 canciones (unos minutos). Para ver qué hace:
+   `tail -f ~/Library/Logs/networkcreator-sync.log`
+3. A partir de ahí, cada vez que añadas una canción a la carpeta se sube sola (y cada hora, por si acaso).
+   Solo sube las nuevas; las que ya están no se repiten.
+
+**El estilo:** si la canción está suelta, se deduce del título; si la metes en una subcarpeta
+`energetica/`, `epica/`, `chill/` o `lofi/`, manda la subcarpeta. Siempre se puede cambiar en **Equipo**,
+igual que desactivar o borrar una canción. Borrar un archivo del Mac **no** la borra de la app.
+
+Cada variante coge al azar una canción activa de su estilo, empieza en su parte con más energía y,
+en los vídeos hablando, queda 12 dB por debajo de la voz sea cual sea su volumen.
+
+También se pueden subir a mano: **Equipo → Subir música**.
 
 ⚠️ Música en tendencia = música con derechos de otros. Para probar entre vosotros vale;
 para clientes necesitáis licencia, o Instagram silenciará los vídeos.

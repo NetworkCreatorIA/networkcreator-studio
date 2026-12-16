@@ -131,3 +131,13 @@ test('la música empieza donde se le pide y los cortes son solo para vídeos hab
     /hablando/
   );
 });
+
+import { musicGainFor } from './render.mjs';
+
+test('la música queda 12 dB bajo la voz sea cual sea su volumen', () => {
+  assert.equal(musicGainFor(-20, -6), -26);   // canción muy fuerte: se baja mucho
+  assert.equal(musicGainFor(-20, -16), -16);  // canción floja: se baja menos
+  assert.equal(musicGainFor(-20, -60), 10);   // tope de subida
+  assert.equal(musicGainFor(NaN, -10), -12);  // sin medida: valor por defecto
+  assert.equal(musicGainFor(-Infinity, -10), -12);
+});

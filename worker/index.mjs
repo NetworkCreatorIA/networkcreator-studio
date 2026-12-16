@@ -10,7 +10,7 @@ import { createClient } from '@supabase/supabase-js';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { renderVariant, probe, DEFAULT_FONT, PACE_SPEED } from './render.mjs';
+import { renderVariant, probe, DEFAULT_FONT, PACE_SPEED, measureLoudness, musicGainFor } from './render.mjs';
 import { classifyClip } from './classify.mjs';
 import { transcribe, chunkWords, buildAss, detectSubFont, SUB_STYLES } from './subtitles.mjs';
 import { createMusicPicker, musicStartFor } from './music.mjs';
@@ -25,6 +25,13 @@ const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.
 });
 
 const pickMusic = createMusicPicker({ supabase });
+
+// Volumen (LUFS) de cada canción: se mide una vez por fichero.
+const trackLufs = new Map();
+function trackLoudness(file) {
+  if (!trackLufs.has(file)) trackLufs.set(file, measureLoudness(file).then((m) => Number(m.input_i)).catch(() => NaN));
+  return trackLufs.get(file);
+}
 
 async function renderJob({ variant_id }) {
   const { data: variant, error } = await supabase
@@ -91,14 +98,19 @@ async function renderJob({ variant_id }) {
 
     // La música empieza en su parte con energía (según lo que dure el vídeo).
     let musicStartS = 0;
+    let musicGainDb = -12;
     if (music) {
+      if (clip.kind === 'talking') {
+        const [voice, track] = await Promise.all([measureLoudness(input).catch(() => null), trackLoudness(music)]);
+        musicGainDb = musicGainFor(Number(voice?.input_i), track);
+      }
       const speed = clip.kind === 'broll' ? PACE_SPEED[p.pace] ?? 1 : 1;
       const need = segments ? totalLength(segments) : durationS / speed;
       musicStartS = await musicStartFor(music, need + 2);
     }
 
     await renderVariant({
-      input, output, kind: clip.kind, music, phrase: p.phrase, color: p.color, pace: p.pace, subtitlesAss, overlays, segments, musicStartS,
+      input, output, kind: clip.kind, music, phrase: p.phrase, color: p.color, pace: p.pace, subtitlesAss, overlays, segments, musicStartS, musicGainDb,
     });
 
     const outPath = `${variant.user_id}/out/${variant.id}.mp4`;

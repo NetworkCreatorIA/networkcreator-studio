@@ -6,16 +6,22 @@ import TrackUploader from './TrackUploader';
 import TrackRow from './TrackRow';
 import GrantAccess from './GrantAccess';
 
-const STYLE_LABEL: Record<string, string> = { energetica: 'Energética', chill: 'Chill', epica: 'Épica', lofi: 'Lo-fi' };
+const STYLE_LABEL: Record<string, string> = {
+  energetica: 'Energética (gancho)',
+  epica: 'Épica (autoridad, éxito)',
+  chill: 'Chill (reflexivo)',
+  lofi: 'Lo-fi (tranquilo, tecnología)',
+};
 
 export default async function AdminPage() {
   await requireAdmin('page');
   const admin = createAdminClient();
   const { data: tracks } = await admin
     .from('studio_tracks')
-    .select('id, style, title, storage_path, active')
+    .select('id, style, title, storage_path, active, source_name')
     .order('created_at', { ascending: false });
   const list = tracks ?? [];
+  const styleOptions = MUSIC_STYLES.map((s) => ({ id: s, label: STYLE_LABEL[s] }));
   const signed = new Map<string, string>();
   if (list.length) {
     const { data } = await admin.storage.from('studio-music').createSignedUrls(list.map((t) => t.storage_path), 3600);
@@ -35,7 +41,10 @@ export default async function AdminPage() {
 
       <GrantAccess />
 
-      <TrackUploader styles={MUSIC_STYLES.map((s) => ({ id: s, label: STYLE_LABEL[s] }))} />
+      <TrackUploader styles={styleOptions} />
+      <p className="muted" style={{ margin: 0, fontSize: 12 }}>
+        Las canciones de la carpeta del Mac se suben solas (scripts/mac, ver docs/PILOTO.md).
+      </p>
 
       {MUSIC_STYLES.map((style) => {
         const rows = list.filter((t) => t.style === style);
@@ -52,7 +61,8 @@ export default async function AdminPage() {
             {rows.length > 0 && (
               <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {rows.map((t) => (
-                  <TrackRow key={t.id} id={t.id} title={t.title} active={t.active} url={signed.get(t.storage_path) ?? null} />
+                  <TrackRow key={t.id} id={t.id} title={t.title} active={t.active} url={signed.get(t.storage_path) ?? null}
+                    style={t.style} styles={styleOptions} synced={!!t.source_name} />
                 ))}
               </ul>
             )}

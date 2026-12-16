@@ -7,6 +7,7 @@ import { createAdminClient } from '@/utils/supabase/admin';
 import { applyToUser } from '@/utils/billing';
 import { validateTrack } from '@/lib/admin';
 import { MIN_PASSWORD } from '@/lib/auth';
+import { MUSIC_STYLES } from '@/lib/variants';
 
 const MUSIC = 'studio-music';
 type Result = { ok: true } | { error: string };
@@ -38,6 +39,15 @@ export async function registerTrack(input: { style: string; title: string; path:
 export async function toggleTrack(id: string, active: boolean): Promise<Result> {
   await requireAdmin();
   const { error } = await createAdminClient().from('studio_tracks').update({ active }).eq('id', id);
+  if (error) return { error: error.message };
+  revalidatePath('/admin');
+  return { ok: true };
+}
+
+export async function setTrackStyle(id: string, style: string): Promise<Result> {
+  await requireAdmin();
+  if (!(MUSIC_STYLES as readonly string[]).includes(style)) return { error: 'Estilo no válido' };
+  const { error } = await createAdminClient().from('studio_tracks').update({ style }).eq('id', id);
   if (error) return { error: error.message };
   revalidatePath('/admin');
   return { ok: true };
