@@ -3,7 +3,9 @@ import { createClient } from '@/utils/supabase/server';
 import { isProfileComplete, type ContentProfile } from '@/lib/profile';
 import { claimPendingPurchases } from '@/utils/billing';
 
-export default async function Home() {
+export default async function Home({ searchParams }: { searchParams: { code?: string } }) {
+  // Enlace de email con la plantilla por defecto de Supabase: vuelve aquí con ?code=.
+  if (searchParams.code) redirect(`/auth/confirm?code=${encodeURIComponent(searchParams.code)}`);
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
   if (!data?.claims) redirect('/login');

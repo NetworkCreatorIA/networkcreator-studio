@@ -32,14 +32,23 @@ Pasos en orden. Lo marcado como **(Claude)** lo hago yo en el código; el resto 
 | `HOTMART_HOTTOK` | Hotmart → Herramientas → Webhook (el mismo de la app antigua) |
 | `HOTMART_PRODUCT_BASICO` | Paso 5 |
 | `HOTMART_PRODUCT_PRO` | Paso 5 |
+| `STUDIO_SITE_URL` | La URL de Studio sin barra final, p. ej. `https://studio.tudominio.com` |
 
 - [ ] Dominio: por ejemplo `studio.tudominio.com` (Settings → Domains).
 
 ## 3. Supabase (mismo proyecto que la app antigua)
 
-- [ ] Authentication → URL Configuration → **Redirect URLs**: añadir `https://studio.tudominio.com/**`.
-      **No cambies el Site URL**: es el de la app antigua.
-- [ ] Nada más: las tablas `studio_*` y el bucket ya están creados.
+- [ ] Authentication → URL Configuration → **Redirect URLs**: añadir `https://studio.tudominio.com`
+      y `https://studio.tudominio.com/**`. **No cambies el Site URL**: es el de la app antigua.
+- [ ] Authentication → Emails → plantillas **Confirm signup** y **Reset password**: donde ponga
+      `{{ .SiteURL }}`, cámbialo por `{{ .RedirectTo }}` (solo eso, el resto igual).
+      Así el enlace del email lleva a la app desde la que se pidió. La app antigua no pasa ninguna
+      URL, así que para ella `{{ .RedirectTo }}` vale lo mismo que `{{ .SiteURL }}` y sigue igual.
+      Si la plantilla usa `{{ .ConfirmationURL }}`, no hace falta tocarla.
+- [ ] Prueba: regístrate en Studio con un email nuevo → el enlace del email debe abrir **Studio**.
+      Luego "¿Olvidaste la contraseña?" → el enlace debe llevar a Studio a poner la nueva.
+      Repite la recuperación desde la app antigua para comprobar que allí sigue igual.
+- [ ] Las tablas `studio_*` y el bucket ya están creados.
 
 ## 4. Servidor del worker (vídeos)
 
@@ -79,8 +88,7 @@ Pasos en orden. Lo marcado como **(Claude)** lo hago yo en el código; el resto 
 
 ## 7. Lo que falta en el código
 
-- [ ] **(Claude)** Registro y "he olvidado mi contraseña" en Studio. Hoy solo se puede entrar con una
-      cuenta que ya exista: **un cliente nuevo que pague no puede crear la cuenta desde Studio**. Esto va antes de vender.
+- [x] **(Claude)** Registro y "he olvidado mi contraseña" en Studio (necesita el cambio de plantillas del paso 3).
 - [ ] **(Claude)** Página de planes con los enlaces de pago de Hotmart.
 - [ ] **(Claude)** Publicar en Instagram como Trial Reels (cuando Meta apruebe la app).
 - [ ] **(Claude)** Leer sus Reels y resultados para afinar las ideas (misma aprobación de Meta).

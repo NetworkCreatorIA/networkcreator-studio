@@ -35,6 +35,7 @@ con su cuenta de siempre. Todas las tablas nuevas llevan el prefijo `studio_`.
 - [x] Webhook de Hotmart `/api/hotmart`: activa Básico/Pro, quita el plan con reembolso/contracargo/cancelación,
       ignora los productos de la app antigua y guarda las compras de quien aún no tiene cuenta
 - [x] Fotos y logo dentro del Reel, en el segundo que elija el usuario (centro / arriba / esquina, 3 tamaños)
+- [x] Registro, recuperar contraseña y nueva contraseña (misma cuenta que Network Creator)
 - [ ] Conectar Instagram para estudiar sus Reels (pendiente de la aprobación de Meta)
 - [ ] Librería de música con licencia (el worker la lee de `STUDIO_MUSIC_DIR/<estilo>/`)
 - [ ] Publicación automática en Instagram (fase 2)

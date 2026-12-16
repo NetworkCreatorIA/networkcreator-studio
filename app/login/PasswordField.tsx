@@ -2,16 +2,21 @@
 
 import { useState } from 'react';
 
-export default function PasswordField() {
+export default function PasswordField({
+  id = 'password',
+  name = 'password',
+  autoComplete = 'current-password',
+}: { id?: string; name?: string; autoComplete?: string } = {}) {
   const [show, setShow] = useState(false);
 
   return (
     <div style={{ position: 'relative' }}>
       <input
-        id="password"
-        name="password"
+        id={id}
+        name={name}
         type={show ? 'text' : 'password'}
-        autoComplete="current-password"
+        autoComplete={autoComplete}
+        minLength={autoComplete === 'new-password' ? 6 : undefined}
         required
         style={{
           background: 'rgba(255,255,255,.04)',
