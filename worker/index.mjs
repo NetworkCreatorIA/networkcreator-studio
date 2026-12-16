@@ -108,6 +108,15 @@ async function classifyJob({ clip_id }) {
       update.kind = r.kind;
       update.kind_source = 'auto';
     }
+    // Vídeo hablando: transcribimos ya, para que pueda revisar los subtítulos
+    // antes de generar variantes. Si falla, se reintenta al renderizar.
+    if ((update.kind ?? clip.kind) === 'talking') {
+      try {
+        update.transcript = await transcribe(input);
+      } catch (e) {
+        console.error(`[clip ${clip.id}] transcripción:`, e?.message ?? e);
+      }
+    }
     await supabase.from('studio_clips').update(update).eq('id', clip.id);
   } catch (e) {
     await supabase.from('studio_clips').update({ status: 'failed' }).eq('id', clip.id);
@@ -117,7 +126,30 @@ async function classifyJob({ clip_id }) {
   }
 }
 
-const HANDLERS = { render_variant: renderJob, classify_clip: classifyJob };
+// El usuario marcó a mano un clip como "hablando": falta su transcripción.
+async function transcribeJob({ clip_id }) {
+  const { data: clip, error } = await supabase
+    .from('studio_clips')
+    .select('id, kind, storage_path, transcript')
+    .eq('id', clip_id)
+    .single();
+  if (error) throw error;
+  if (clip.kind !== 'talking' || clip.transcript) return;
+  const dir = await mkdtemp(path.join(tmpdir(), 'studio-stt-job-'));
+  try {
+    const dl = await supabase.storage.from(BUCKET).download(clip.storage_path);
+    if (dl.error) throw dl.error;
+    const input = path.join(dir, 'in' + path.extname(clip.storage_path));
+    await writeFile(input, Buffer.from(await dl.data.arrayBuffer()));
+    const transcript = await transcribe(input);
+    // Solo si nadie la ha escrito mientras tanto.
+    await supabase.from('studio_clips').update({ transcript }).eq('id', clip.id).is('transcript', null);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+const HANDLERS = { render_variant: renderJob, classify_clip: classifyJob, transcribe_clip: transcribeJob };
 
 async function tick() {
   const { data, error } = await supabase.rpc('studio_claim_job');

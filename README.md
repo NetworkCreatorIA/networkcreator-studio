@@ -31,6 +31,9 @@ con su cuenta de siempre. Todas las tablas nuevas llevan el prefijo `studio_`.
 - [x] Subtítulos automáticos en vídeos hablando (whisper.cpp local; palabra activa resaltada)
 - [x] Perfil de contenido (descripción de 30+ palabras, temáticas, tono): base de todo lo que genera la IA
 - [x] "Necesito ideas": 5 ganchos + guion por tanda (máx. 20 al día) → grabar → subir → subtítulos
+- [x] Editor de subtítulos (se transcribe al subir; se corrige antes de generar)
+- [x] Webhook de Hotmart `/api/hotmart`: activa Básico/Pro, quita el plan con reembolso/contracargo/cancelación,
+      ignora los productos de la app antigua y guarda las compras de quien aún no tiene cuenta
 - [ ] Conectar Instagram para estudiar sus Reels (pendiente de la aprobación de Meta)
 - [ ] Librería de música con licencia (el worker la lee de `STUDIO_MUSIC_DIR/<estilo>/`)
 - [ ] Publicación automática en Instagram (fase 2)

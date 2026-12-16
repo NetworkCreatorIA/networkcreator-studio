@@ -9,6 +9,10 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { availableParallelism, tmpdir } from 'node:os';
 import path from 'node:path';
 import { run, OUT_W, OUT_H } from './render.mjs';
+// Misma agrupación que el editor de subtítulos de la app.
+import { chunkWords } from '../lib/transcript.ts';
+
+export { chunkWords };
 
 export const SUB_STYLES = {
   // Colores ASS: &HAABBGGRR
@@ -57,33 +61,6 @@ export function parseWhisperWords(json) {
     words.push({ start, end, text });
   }
   return words;
-}
-
-/**
- * Agrupa palabras en frases cortas para leer de un vistazo: máx. 3 palabras /
- * 18 caracteres; corta en pausas largas y después de un punto o coma.
- */
-export function chunkWords(words, { maxWords = 3, maxChars = 18, maxGap = 0.6 } = {}) {
-  const chunks = [];
-  let cur = [];
-  const flush = () => {
-    if (cur.length) chunks.push({ start: cur[0].start, end: cur[cur.length - 1].end, words: cur });
-    cur = [];
-  };
-  for (const w of words) {
-    if (cur.length) {
-      const prev = cur[cur.length - 1];
-      const len = cur.map((x) => x.text).join(' ').length + 1 + w.text.length;
-      if (cur.length >= maxWords || len > maxChars || w.start - prev.end > maxGap || /[.,;:!?…]$/.test(prev.text)) flush();
-    }
-    cur.push(w);
-  }
-  flush();
-  // Sin parpadeos: si el hueco con la siguiente frase es pequeño, la alargamos.
-  for (let i = 0; i < chunks.length - 1; i++) {
-    if (chunks[i + 1].start - chunks[i].end < 0.3) chunks[i].end = chunks[i + 1].start;
-  }
-  return chunks;
 }
 
 const assTime = (s) => {

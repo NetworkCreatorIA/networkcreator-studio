@@ -84,6 +84,7 @@ export default function GenerateForm(props: {
         </>
       ) : (
         <>
+        <a href={`/biblioteca/${props.clipId}`} style={{ fontSize: 13, color: '#b6a6ff' }}>Revisar y corregir los subtítulos antes de generar →</a>
         <Chips label="Subtítulos" all={SUB_STYLES} value={subs} onChange={setSubs} names={SUBS_LABEL} />
         <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 14 }}>
           <input type="checkbox" checked={talkingMusic} onChange={(e) => setTalkingMusic(e.target.checked)} />

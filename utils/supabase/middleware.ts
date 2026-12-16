@@ -31,7 +31,7 @@ export async function updateSession(request: NextRequest) {
 
   const path = request.nextUrl.pathname;
   const isPublic =
-    path === '/' || path.startsWith('/login') || path.startsWith('/auth');
+    path === '/' || path.startsWith('/login') || path.startsWith('/auth') || path === '/api/hotmart';
 
   if (!user && !isPublic) {
     const url = request.nextUrl.clone();

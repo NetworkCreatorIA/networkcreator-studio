@@ -49,9 +49,21 @@ export async function registerClip(input: { path: string; fileName: string; kind
 
 /** El usuario confirma si un clip dudoso es de fondo o hablando. */
 export async function setClipKind(clipId: string, kind: 'broll' | 'talking') {
-  const { supabase } = await requireUser();
+  const { supabase, userId } = await requireUser();
   if (kind !== 'broll' && kind !== 'talking') throw new Error('Tipo inválido');
-  const { error } = await supabase.from('studio_clips').update({ kind, kind_source: 'user' }).eq('id', clipId);
+  const { data: clip, error } = await supabase
+    .from('studio_clips')
+    .update({ kind, kind_source: 'user' })
+    .eq('id', clipId)
+    .select('id, transcript')
+    .single();
   if (error) throw new Error(error.message);
+  // Hablando sin transcripción: se la pedimos al worker para poder revisar subtítulos.
+  if (kind === 'talking' && !clip.transcript) {
+    const job = await createAdminClient()
+      .from('studio_jobs')
+      .insert({ user_id: userId, type: 'transcribe_clip', payload: { clip_id: clip.id } });
+    if (job.error) throw new Error(job.error.message);
+  }
   revalidatePath('/biblioteca');
 }

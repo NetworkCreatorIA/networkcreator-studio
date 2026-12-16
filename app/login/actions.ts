@@ -11,5 +11,5 @@ export async function login(formData: FormData) {
     password: String(formData.get('password') ?? ''),
   });
   if (error) redirect('/login?error=' + encodeURIComponent('Email o contraseña incorrectos'));
-  redirect('/biblioteca');
+  redirect('/');
 }
