@@ -192,3 +192,23 @@ test('fuentes: Inter cursiva (palabra de enlace del formato A) está disponible'
   const { out } = await run('fc-match', ['--format=%{family[0]}|%{slant}', 'Inter:italic']);
   assert.match(out, /^Inter\|(100|110)/, `falta Inter cursiva: ${out}`);
 });
+
+test('gancho hablando: arriba si cabe sobre el pelo; si no, al pecho y los subtítulos esperan', async () => {
+  const { hookPlacement } = await import('./style.mjs');
+  const text = 'Lo que nadie te cuenta del éxito';
+  assert.equal(hookPlacement({ text, keyword: 'éxito', face: null }).chest, false);
+  const low = hookPlacement({ text, keyword: 'éxito', face: { top: 900, bottom: 1400 } });
+  assert.equal(low.chest, false);
+  const high = hookPlacement({ text, keyword: 'éxito', face: { top: 180, bottom: 940 } });
+  assert.equal(high.chest, true);
+  assert.ok(high.anchorY > 940);
+  const chunks = [
+    { start: 0.2, end: 1.0, words: [{ text: 'hola' }] },
+    { start: 1.0, end: 3.6, words: [{ text: 'qué' }, { text: 'tal' }] },
+    { start: 3.6, end: 5, words: [{ text: 'vamos' }] },
+  ];
+  const ass = talkingAss({ chunks, hook: text, hookKeyword: 'éxito', hookS: 3, face: { top: 180, bottom: 940 } });
+  const starts = ass.split('\n').filter((l) => l.startsWith('Dialogue')).map((l) => l.split(',')[1]);
+  assert.ok(!starts.includes('0:00:00.20'));
+  assert.ok(starts.includes('0:00:03.00'));
+});

@@ -15,6 +15,7 @@ import { classifyClip } from './classify.mjs';
 import { transcribe, chunkWords, SUB_STYLES } from './subtitles.mjs';
 import { brollAss, talkingAss, zoomExpr, lookFor, hashOf, INKS, BAND_H, effectiveLayout, readingSeconds } from './style.mjs';
 import { clipZones, choosePosition, stillFrames } from './placement.mjs';
+import { clipFaces } from './faces.mjs';
 import { createMusicPicker, musicStartFor } from './music.mjs';
 import { planCuts, remapWords, mapTime, totalLength } from '../lib/cuts.ts';
 
@@ -33,6 +34,16 @@ const trackLufs = new Map();
 function trackLoudness(file) {
   if (!trackLufs.has(file)) trackLufs.set(file, measureLoudness(file).then((m) => Number(m.input_i)).catch(() => NaN));
   return trackLufs.get(file);
+}
+
+// Caras del clip (para no poner texto encima). Si falla, se sigue sin ellas.
+async function facesOf(key, file, durationS, id) {
+  try {
+    return await clipFaces(key, file, durationS);
+  } catch (e) {
+    console.error(`[variante ${id}] caras:`, e?.message ?? e);
+    return null;
+  }
 }
 
 async function renderJob({ variant_id }) {
@@ -78,7 +89,8 @@ async function renderJob({ variant_id }) {
         if (!position) {
           try {
             const zones = await clipZones(clip.storage_path, input, durationS);
-            position = autoPosition = choosePosition(zones, hashOf(variant.id) >>> 6, { lightInk: look.ink !== INKS.negro });
+            const face = await facesOf(clip.storage_path, input, durationS, variant.id);
+            position = autoPosition = choosePosition(zones, hashOf(variant.id) >>> 6, { lightInk: look.ink !== INKS.negro, face });
           } catch (e) {
             console.error(`[variante ${variant.id}] posición:`, e?.message ?? e);
             position = 'centro';
@@ -104,7 +116,8 @@ async function renderJob({ variant_id }) {
       // Gancho arriba los primeros segundos + subtítulos con la palabra clave grande.
       if (subs.length || p.phrase) {
         const hookS = Math.min(3, Math.max(2, chunks[1]?.end ?? 2.5));
-        const ass = talkingAss({ chunks: subs, accent: look.accent, ink: look.ink, font: look.font, hook: p.phrase || null, hookKeyword: p.keyword, hookLayout: look.layout, hookS });
+        const face = p.phrase ? await facesOf(clip.storage_path, input, durationS, variant.id) : null;
+        const ass = talkingAss({ chunks: subs, accent: look.accent, ink: look.ink, font: look.font, hook: p.phrase || null, hookKeyword: p.keyword, hookLayout: look.layout, hookS, face });
         textAss = () => ass;
       }
       zoom = zoomExpr({ kind: 'talking', chunks });

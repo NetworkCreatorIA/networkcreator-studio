@@ -93,8 +93,29 @@ export function busyness(z, lightInk = true) {
  * 15 % peor) cuentan como buenas, y entre ellas se reparte por variante (h),
  * así los 10 vídeos no salen todos igual si el clip lo permite. Puro.
  */
-export function choosePosition(scores, h, { lightInk = true, tolerance = 0.15 } = {}) {
-  const order = ['centro', 'arriba', 'abajo'];
+/** Alto que ocupa el texto alrededor del centro de cada posición (aprox.). */
+const ZONE_HALF = 190;
+
+/** Parte (0..1) de la franja de texto que cae sobre la cara. Puro. */
+export function faceOverlap(zone, face) {
+  if (!face) return 0;
+  const a = ZONE_Y[zone] - ZONE_HALF;
+  const b = ZONE_Y[zone] + ZONE_HALF;
+  return Math.max(0, Math.min(b, face.bottom) - Math.max(a, face.top)) / (b - a);
+}
+
+/**
+ * face: { top, bottom } (faces.mjs → faceSpan) o null. Las posiciones que
+ * pisan la cara (más de un 25 %) quedan fuera; si todas la pisan, la que menos.
+ */
+export function choosePosition(scores, h, { lightInk = true, tolerance = 0.15, face = null } = {}) {
+  let order = ['centro', 'arriba', 'abajo'];
+  if (face) {
+    const ov = Object.fromEntries(order.map((k) => [k, faceOverlap(k, face)]));
+    const free = order.filter((k) => ov[k] <= 0.25);
+    const least = Math.min(...order.map((k) => ov[k]));
+    order = free.length ? free : order.filter((k) => ov[k] === least);
+  }
   const b = Object.fromEntries(order.map((k) => [k, busyness(scores[k], lightInk)]));
   const best = Math.min(...order.map((k) => b[k]));
   const good = order.filter((k) => b[k] <= best * (1 + tolerance) + 0.5);

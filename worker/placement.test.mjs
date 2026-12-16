@@ -82,3 +82,14 @@ test('stillFrames: 3 JPEG pequeños del clip para que la IA lo vea', async () =>
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('choosePosition: nunca encima de la cara', async () => {
+  const { faceOverlap } = await import('./placement.mjs');
+  const calm = { detail: 1, motion: 0, mean: 120 };
+  const face = { top: 650, bottom: 1080 }; // cara en el centro
+  assert.ok(faceOverlap('centro', face) > 0.9);
+  for (let h = 0; h < 6; h++) assert.notEqual(choosePosition({ arriba: calm, centro: calm, abajo: calm }, h, { face }), 'centro');
+  // Aunque el centro sea lo más tranquilo.
+  const busy = { detail: 30, motion: 10, mean: 120 };
+  assert.notEqual(choosePosition({ arriba: busy, centro: calm, abajo: busy }, 0, { face }), 'centro');
+});

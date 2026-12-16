@@ -260,7 +260,28 @@ export function planKeywords(chunks) {
  * .ass de un vídeo hablando: gancho arriba los primeros segundos y subtítulos
  * cortos en minúsculas con la palabra clave grande en el acento.
  */
-export function talkingAss({ chunks, accent = ACCENTS.amarillo, ink = INKS.blanco, font = 'gruesa', hook = null, hookKeyword = null, hookLayout = 'titular', hookS = 3 }) {
+// Zoom máximo de un vídeo hablando (zoomExpr) y su centro (render.mjs: 30 % de alto).
+const TALK_ZMAX = 1.12;
+const zoomedY = (y) => TALK_ZMAX * y - (TALK_ZMAX - 1) * OUT_H * 0.3;
+const HAIR_GAP = 60;
+
+/**
+ * Dónde va el gancho de un vídeo hablando sin tapar la cara (face: faceSpan de
+ * faces.mjs, en y del vídeo sin zoom; null = no se sabe). Arriba si cabe por
+ * encima del pelo (con el zoom máximo y 60 px de aire); si no, más pequeño; y
+ * si tampoco, a la altura del pecho mientras dura (los subtítulos esperan). Puro.
+ */
+export function hookPlacement({ text, keyword = null, layout = 'titular', face = null }) {
+  const top = { anchorY: SAFE_TOP + 10, scale: 0.8, chest: false };
+  if (!face || !text) return top;
+  const limit = zoomedY(face.top) - HAIR_GAP;
+  const bottom = (scale) => Math.max(...layoutText({ text, keyword, layout, anchorY: SAFE_TOP + 10, top: true, scale }).map((l) => l.y + l.lh / 2));
+  if (bottom(0.8) <= limit) return top;
+  if (bottom(0.65) <= limit) return { ...top, scale: 0.65 };
+  return { anchorY: Math.round(Math.min(1250, zoomedY(face.bottom) + 40)), scale: 0.8, chest: true };
+}
+
+export function talkingAss({ chunks, accent = ACCENTS.amarillo, ink = INKS.blanco, font = 'gruesa', hook = null, hookKeyword = null, hookLayout = 'titular', hookS = 3, face = null }) {
   const events = [];
   const hl = normalizeLayout(hookLayout);
   // Gancho: formato A (titular), serif o franja (B). La franja se queda todo el vídeo.
@@ -268,9 +289,15 @@ export function talkingAss({ chunks, accent = ACCENTS.amarillo, ink = INKS.blanc
   const band = Boolean(hook) && effectiveLayout(hook, layout) === 'franja';
   const subY = band ? SUB_Y_BAND : SUB_Y;
   if (hook) {
-    // Arriba, por encima de la cara; un poco más pequeño para no taparla.
-    const ev = textEvents({ text: hook, keyword: hookKeyword, accent, ink, font, layout, start: 0, end: band ? 36000 : hookS, anchorY: SAFE_TOP + 10, top: true, scale: 0.8 });
+    // Arriba, por encima de la cara; si no cabe, al pecho y los subtítulos esperan.
+    const at = band ? { anchorY: SAFE_TOP + 10, scale: 0.8, chest: false } : hookPlacement({ text: hook, keyword: hookKeyword, layout, face });
+    const ev = textEvents({ text: hook, keyword: hookKeyword, accent, ink, font, layout, start: 0, end: band ? 36000 : hookS, anchorY: at.anchorY, top: true, scale: at.scale });
     events.push(...(band ? ev : ev.map((l) => l.replace('}', '\\fad(0,200)}'))));
+    if (at.chest) {
+      chunks = chunks
+        .map((c) => (c.start < hookS ? { ...c, start: hookS } : c))
+        .filter((c) => c.end - c.start >= 0.25);
+    }
   }
   const keys = planKeywords(chunks);
   chunks.forEach((c, ci) => {
