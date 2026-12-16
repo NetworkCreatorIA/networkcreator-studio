@@ -135,7 +135,30 @@ export type Part = { text: string; key: boolean };
  *   small: Inter 600 · link: Inter 400 cursiva · big: letra de titular en el acento
  *   serif: Instrument Serif · band: Inter 600 dentro de la franja negra
  */
-export type Line = { y: number; size: number; lh: number; kind: 'small' | 'link' | 'big' | 'serif' | 'band'; parts: Part[]; word: number };
+export type Line = { y: number; size: number; lh: number; kind: 'small' | 'link' | 'big' | 'serif' | 'band' | 'list'; parts: Part[]; word: number };
+
+/** Lista (formato frase sobre clip): a partir de 3 líneas marcadas, hasta 10. */
+export const LIST_MIN_LINES = 3;
+export const MAX_LINES = 10;
+/** Zona donde puede ir una lista (por encima de la interfaz de abajo, lejos del borde de arriba). */
+const LIST_TOP = 380;
+const LIST_BOTTOM = 1300;
+const SAFE_BOTTOM = OUT_H - 380;
+
+/** ¿La frase es una lista? (3 líneas marcadas o más: manda sobre la maquetación, también sobre la franja). */
+export function isList(text: string): boolean {
+  return phraseWords(text).breaks.length + 1 >= LIST_MIN_LINES;
+}
+
+/** Maquetación que de verdad se pinta (una lista se pinta como lista). */
+export function effectiveLayout(text: string, layout: unknown): LayoutKey | 'lista' {
+  return isList(text) ? 'lista' : normalizeLayout(layout);
+}
+
+/** Segundos que se tarda en leer una frase (≈ 3 palabras por segundo). */
+export function readingSeconds(text: string): number {
+  return phraseWords(text).words.length / 3;
+}
 
 /**
  * Líneas del texto de un clip de fondo, o del gancho de un vídeo hablando.
@@ -150,7 +173,11 @@ export function layoutText(opts: {
   const { words, breaks } = phraseWords(opts.text);
   if (!words.length) return [];
   const k = keywordIndex(words, opts.keyword);
-  const place = (h: number) => Math.round(top ? anchorY : anchorY - h / 2);
+  // Nunca bajo la interfaz de Instagram (arriba ni abajo), por largo que sea el texto.
+  const place = (h: number) => {
+    const y0 = Math.round(top ? anchorY : anchorY - h / 2);
+    return Math.max(SAFE_TOP, Math.min(y0, SAFE_BOTTOM - h));
+  };
   const out: Line[] = [];
   const parts = (from: number, ws: string[]): Part[] => ws.map((w, j) => ({ text: w, key: from + j === k }));
 
@@ -164,6 +191,25 @@ export function layoutText(opts: {
     }
     return y;
   };
+
+  // Lista: una idea por línea, Inter 600 sin caja; la última línea remata en el
+  // color de acento. Aparece fija desde el primer fotograma.
+  if (isList(opts.text)) {
+    const lines = wrapWords(words, 30, MAX_LINES, breaks);
+    const size = Math.round((lines.length > 7 ? 46 : 54) * scale);
+    const lh = Math.round(size * 1.3);
+    const h = lines.length * lh;
+    let y = Math.round(top ? anchorY : anchorY - h / 2);
+    y = Math.max(top ? SAFE_TOP : LIST_TOP, Math.min(y, (top ? SAFE_BOTTOM : LIST_BOTTOM) - h));
+    let i = 0;
+    lines.forEach((line, li) => {
+      const last = li === lines.length - 1;
+      out.push({ y: y + lh / 2, size, lh, kind: 'list', parts: line.map((w) => ({ text: w, key: last })), word: i });
+      i += line.length;
+      y += lh;
+    });
+    return out;
+  }
 
   if (layout === 'franja') {
     const lines0 = wrapWords(words, 30, 3, breaks);

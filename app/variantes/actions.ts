@@ -80,6 +80,19 @@ export async function autoGenerate(clipId: string): Promise<GenerateResult | { o
 
 type Supa = Awaited<ReturnType<typeof requireUser>>['supabase'];
 
+/** Fotogramas del clip en base64 (worker/index.mjs los guarda al analizarlo). Sin ellos, []. */
+async function clipFrames(userId: string, clipId: string): Promise<string[]> {
+  const admin = createAdminClient();
+  const out: string[] = [];
+  for (let i = 0; i < 3; i++) {
+    const { data } = await admin.storage.from('studio-clips').download(`${userId}/frames/${clipId}/${i}.jpg`);
+    if (!data) continue;
+    const buf = Buffer.from(await data.arrayBuffer());
+    if (buf.length > 1000 && buf.length < 400_000) out.push(buf.toString('base64'));
+  }
+  return out;
+}
+
 async function createVariants(supabase: Supa, userId: string, input: GenerateInput): Promise<GenerateResult> {
   {
 
@@ -97,7 +110,7 @@ async function createVariants(supabase: Supa, userId: string, input: GenerateInp
 
     const { data: clip } = await supabase
       .from('studio_clips')
-      .select('id, kind, status, file_name, transcript, idea:studio_ideas(title, hook, content)')
+      .select('id, kind, status, file_name, duration_s, transcript, idea:studio_ideas(title, hook, content)')
       .eq('id', input.clipId)
       .maybeSingle();
     if (!clip) return { ok: false, error: 'No encuentro ese clip.' };
@@ -152,14 +165,24 @@ async function createVariants(supabase: Supa, userId: string, input: GenerateInp
     const said = isTranscript(clip.transcript) ? clip.transcript.words.map((w) => w.text).join(' ').slice(0, 1500) : '';
     const script = idea ? [idea.hook, ...(idea.content?.beats ?? [])].join('\n') : said || undefined;
 
+    // "El clip manda": la IA ve 3 fotogramas del clip de fondo (los guarda el worker al analizarlo).
+    const frames = kind === 'broll' ? await clipFrames(userId, clip.id) : [];
+
     const ai = await generatePhrases({
       profile: profile as ContentProfile,
       script,
+      frames,
+      durationS: clip.duration_s,
       clipDescription: input.description.trim().slice(0, 300) || idea?.title || clip.file_name || 'clip',
       formats: formats.length ? formats : [...TREND_FORMATS],
       count: VARIANTS_PER_CLIP, // un gancho distinto por vídeo (fondo y hablando)
       talking: kind === 'talking',
     });
+
+    // Gradación: la que le va al clip según la IA, salvo que el usuario eligiera colores.
+    if (ai.grades.length && !only(input.colors, COLORS).length) {
+      plan.forEach((v, i) => { v.color = ai.grades[i % ai.grades.length]; });
+    }
 
     // "Mi estilo" (colores que eligió al editar): manda sobre el reparto automático.
     const mine = parseStyle(profile.style);
@@ -170,6 +193,7 @@ async function createVariants(supabase: Supa, userId: string, input: GenerateInp
         clip_id: clip.id,
         params: {
           color: v.color, music: v.music, pace: v.pace, subs: v.subs,
+          ...(ai.scene ? { scene: ai.scene } : {}), // lo que la IA vio en el clip
           phrase: phrase?.text ?? null, format: phrase?.format ?? null, keyword: phrase?.keyword ?? null,
           ...v.look, // acento, maquetación, movimiento y arranque; la posición la elige el worker mirando el clip
           ...mine, // letra y colores del usuario, si los eligió

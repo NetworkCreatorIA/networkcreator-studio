@@ -14,11 +14,11 @@
 import { OUT_W, OUT_H } from './render.mjs';
 import { SUB_STYLES } from './subtitles.mjs';
 import {
-  LAYOUT_KEYS, normalizeLayout, layoutText, keywordIndex, pickKeyword, wrapWords, bigSize, noShout, BAND_H, SUB_Y, SUB_Y_BAND, SUB_SIZE,
+  LAYOUT_KEYS, normalizeLayout, effectiveLayout, readingSeconds, layoutText, keywordIndex, pickKeyword, wrapWords, bigSize, noShout, BAND_H, SUB_Y, SUB_Y_BAND, SUB_SIZE,
 } from '../lib/textlayout.ts';
 
 // La colocación (líneas, tamaños, alturas) vive en lib/textlayout.ts y la comparte la vista previa.
-export { keywordIndex, pickKeyword, wrapWords, bigSize, BAND_H, SUB_Y };
+export { keywordIndex, pickKeyword, wrapWords, bigSize, effectiveLayout, readingSeconds, BAND_H, SUB_Y };
 
 export const ACCENTS = {
   amarillo: '#FCEB0D',
@@ -190,6 +190,12 @@ export function textEvents({ text, keyword, accent = ACCENTS.amarillo, ink = INK
   let delay = 0;
   lines.forEach((l, li) => {
     const text = l.parts.map((p) => p.text).join(' ');
+    if (l.kind === 'list') {
+      // Fija desde el primer fotograma; la última línea (la que remata) en el acento, sin brillo.
+      const parts = l.parts.map((p) => (p.key ? `{\\1c${c}}${p.text}{\\1c${base}}` : p.text));
+      ev.push(`Dialogue: 1,${assTime(start)},${assTime(end)},Small,,0,0,0,,{\\an5\\pos(${CX},${l.y})\\fs${l.size}\\fad(300,0)}${parts.join(' ')}`);
+      return;
+    }
     if (l.kind === 'band') {
       // Fija todo el vídeo, desde el primer fotograma (fundido corto).
       const parts = l.parts.map((p) => (p.key ? `{\\1c${c}}${p.text}{\\1c${base}}` : p.text));
@@ -259,7 +265,7 @@ export function talkingAss({ chunks, accent = ACCENTS.amarillo, ink = INKS.blanc
   const hl = normalizeLayout(hookLayout);
   // Gancho: formato A (titular), serif o franja (B). La franja se queda todo el vídeo.
   const layout = hl === 'serif' || hl === 'franja' ? hl : 'titular';
-  const band = Boolean(hook) && layout === 'franja';
+  const band = Boolean(hook) && effectiveLayout(hook, layout) === 'franja';
   const subY = band ? SUB_Y_BAND : SUB_Y;
   if (hook) {
     // Arriba, por encima de la cara; un poco más pequeño para no taparla.

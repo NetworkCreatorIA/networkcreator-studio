@@ -24,7 +24,7 @@ type Variant = {
   id: string;
   params: {
     phrase?: string | null; keyword?: string | null; color?: string; music?: string | null; pace?: string; subs?: string | null;
-    accent?: string; ink?: string; font?: string; layout?: string; position?: string; auto_position?: string;
+    accent?: string; ink?: string; font?: string; layout?: string; position?: string; auto_position?: string; scene?: string;
   } | null;
   status: string;
   output_path: string | null;
@@ -108,6 +108,8 @@ export default async function ProyectoPage({ params }: { params: { id: string } 
   const subSample = clip.kind === 'talking' && isTranscript(clip.transcript)
     ? clip.transcript.words.slice(0, 6).map((w) => w.text).join(' ')
     : null;
+  // Lo que la IA vio en el clip (clips de fondo con fotogramas).
+  const scene = variants.map((v) => v.params?.scene).find((x): x is string => typeof x === 'string' && x.length > 0) ?? null;
   const planned = variants.filter((v) => v.scheduled_for).sort((a, b) => a.scheduled_for!.localeCompare(b.scheduled_for!));
   const limit = profile?.daily_limit ?? 0;
   const taken = (takenRows ?? []).map((t) => new Date(t.scheduled_for as string).getTime());
@@ -158,6 +160,11 @@ export default async function ProyectoPage({ params }: { params: { id: string } 
         </p>
       )}
 
+      {scene && (
+        <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+          👀 <strong>Lo que he visto en tu clip:</strong> {scene} Las frases y el color salen de ahí.
+        </p>
+      )}
       {stage !== 'rendering' && toReview.length > 0 && (
         <ReviewSchedule clipId={clip.id} videos={toReview} today={localDate(now)} suggestion={suggestion} taken={taken} dailyLimit={limit} hasPlan={limit > 0}
           kind={clip.kind === 'talking' ? 'talking' : 'broll'} clipUrl={signed.get(clip.storage_path) ?? null} subSample={subSample} />

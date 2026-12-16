@@ -13,6 +13,8 @@ export async function structuredCall<T extends z.ZodType>(opts: {
   user: string;
   schema: T;
   maxTokens?: number;
+  /** Imágenes JPEG en base64 que van antes del texto (p. ej. fotogramas del clip). */
+  images?: string[];
 }): Promise<z.infer<T>> {
   const client = new Anthropic();
   const response = await client.beta.messages.create({
@@ -22,7 +24,13 @@ export async function structuredCall<T extends z.ZodType>(opts: {
     fallbacks: 'default',
     output_config: { effort: 'low', format: { type: 'json_schema', schema: z.toJSONSchema(opts.schema) } },
     system: [{ type: 'text', text: opts.system, cache_control: { type: 'ephemeral' } }],
-    messages: [{ role: 'user', content: opts.user }],
+    messages: [{
+      role: 'user',
+      content: [
+        ...(opts.images ?? []).map((data) => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: 'image/jpeg' as const, data } })),
+        { type: 'text' as const, text: opts.user },
+      ],
+    }],
   });
   if (response.stop_reason === 'refusal') throw new Error('El modelo no ha querido generar esto');
   if (response.stop_reason === 'max_tokens') throw new Error('Respuesta cortada');

@@ -61,14 +61,14 @@ export default function TextPreview({
   const dark = ink === 'negro';
   const halo = dark ? '0 0 6px rgba(255,255,255,.75), 0 0 2px rgba(255,255,255,.9)' : '0 0 6px rgba(0,0,0,.55), 0 3px 6px rgba(0,0,0,.45)';
   const face = DISPLAY[font ?? 'gruesa'];
-  const FONT: Record<PreviewLine['kind'], Face> = { small: SMALL, link: LINK, big: face, serif: SERIF, band: SMALL };
+  const FONT: Record<PreviewLine['kind'], Face> = { small: SMALL, link: LINK, big: face, serif: SERIF, band: SMALL, list: SMALL };
   const final = resolveLayout(layout, font);
   const hookLayout: LayoutKey = kind === 'talking' ? (final === 'franja' || final === 'serif' ? final : 'titular') : final;
   const lines = kind === 'talking'
     ? layoutText({ text, keyword, layout: hookLayout, anchorY: HOOK_TOP, top: true, scale: 0.8 })
     : layoutText({ text, keyword, layout: final, anchorY: ANCHOR_Y[position] });
   // Formato B: el vídeo baja y arriba queda la franja negra.
-  const band = hookLayout === 'franja' && lines.length > 0;
+  const band = lines[0]?.kind === 'band';
   const subY = band ? SUB_Y_BAND : SUB_Y;
 
   // Una frase de subtítulo de ejemplo (vídeos hablando): pequeño + última palabra grande.
@@ -99,7 +99,7 @@ export default function TextPreview({
               <span key={j}>
                 {j > 0 && ' '}
                 {p.key ? (
-                  <span style={{ color: a, fontStyle: l.kind === 'serif' ? 'italic' : undefined, textShadow: l.kind === 'band' ? 'none' : `0 0 18px ${a}99, ${halo}` }}>{p.text}</span>
+                  <span style={{ color: a, fontStyle: l.kind === 'serif' ? 'italic' : undefined, textShadow: l.kind === 'band' ? 'none' : l.kind === 'list' ? halo : `0 0 18px ${a}99, ${halo}` }}>{p.text}</span>
                 ) : p.text}
               </span>
             ))}

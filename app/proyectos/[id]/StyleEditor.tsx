@@ -82,9 +82,9 @@ export default function StyleEditor({
             position={position === 'auto' ? video.position : position} accent={accent} ink={ink} font={font} subSample={subSample} />
           <label style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <span className="eyebrow">{kind === 'talking' ? 'Gancho de arriba' : 'Frase del vídeo'}</span>
-            <textarea className="input" rows={4} maxLength={MAX_PHRASE} value={phrase} onChange={(e) => setPhrase(e.target.value)}
+            <textarea className="input" rows={5} maxLength={MAX_PHRASE} value={phrase} onChange={(e) => setPhrase(e.target.value)}
               style={{ padding: 12, resize: 'vertical', lineHeight: 1.35 }} />
-            <span className="muted" style={{ fontSize: 12 }}>{phrase.length}/{MAX_PHRASE}. Pulsa Intro donde quieras cortar la línea (por el sentido, no a mitad de idea). La palabra más fuerte sale destacada.</span>
+            <span className="muted" style={{ fontSize: 12 }}>{phrase.length}/{MAX_PHRASE}. Pulsa Intro donde quieras cortar la línea (por el sentido, no a mitad de idea). Con 3 líneas o más sale como lista. La palabra más fuerte sale destacada.</span>
           </label>
         </div>
 

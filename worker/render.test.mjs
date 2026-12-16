@@ -166,3 +166,11 @@ test('zoom: el fotograma se acerca y sigue saliendo a 1080x1920', () => {
   // Sin filtro elegido, el vídeo hablando lleva el grado cálido de la marca.
   assert.match(graph, /colorbalance=rm=0.03/);
 });
+
+test('frase sobre clip: el vídeo se corta para que leer dure más que el clip', () => {
+  const t = (args) => Number(args[args.indexOf('-t') + 1]);
+  assert.equal(t(buildRenderArgs({ input: 'a.mp4', output: 'b.mp4', kind: 'broll', music: 'm.mp3', durationS: 14, maxOutS: 6.3 })), 6.3);
+  assert.equal(t(buildRenderArgs({ input: 'a.mp4', output: 'b.mp4', kind: 'broll', music: 'm.mp3', durationS: 4, maxOutS: 6.3 })), 4);
+  // A los vídeos hablando nunca se les corta.
+  assert.equal(t(buildRenderArgs({ input: 'a.mp4', output: 'b.mp4', kind: 'talking', durationS: 14, maxOutS: 6 })), 14);
+});

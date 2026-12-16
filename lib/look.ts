@@ -49,8 +49,8 @@ export function parseStyle(x: unknown): MyStyle {
   };
 }
 
-export const MAX_PHRASE = 70;
-export const MAX_PHRASE_LINES = 4;
+export const MAX_PHRASE = 220;
+export const MAX_PHRASE_LINES = 10;
 /**
  * Limpia una frase escrita por el usuario (sin llaves ni barras: van a un .ass).
  * Mantiene los saltos de línea (corte por sentido), sin líneas vacías.

@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { GRID_W, GRID_H, zoneScores, choosePosition, grabFrames, busyness } from './placement.mjs';
+import { GRID_W, GRID_H, zoneScores, choosePosition, grabFrames, busyness, stillFrames } from './placement.mjs';
 
 const calm = { detail: 2, motion: 1, mean: 90 };
 const busy = { detail: 30, motion: 20, mean: 120 };
@@ -62,6 +62,22 @@ test('con un vídeo real: mucho movimiento arriba y en el centro → abajo', asy
     assert.ok(frames.length >= 6);
     const z = zoneScores(frames);
     for (let h = 0; h < 4; h++) assert.equal(choosePosition(z, h), 'abajo');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('stillFrames: 3 JPEG pequeños del clip para que la IA lo vea', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'studio-stills-'));
+  try {
+    const file = path.join(dir, 'clip.mp4');
+    await run('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=1080x1920:d=4:r=30', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', file]);
+    const stills = await stillFrames(file, 4);
+    assert.equal(stills.length, 3);
+    for (const b of stills) {
+      assert.equal(b[0], 0xff); assert.equal(b[1], 0xd8); // JPEG
+      assert.ok(b.length < 100_000);
+    }
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

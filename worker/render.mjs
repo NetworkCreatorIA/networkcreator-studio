@@ -68,6 +68,7 @@ export function buildRenderArgs({
   musicStartS = 0, // desde dónde suena la música (su parte con energía)
   musicGainDb = -12, // vídeo hablando: ganancia de la música para quedar ~12 dB bajo la voz (musicGainFor)
   band = 0, // formato B: el vídeo baja tantos px y arriba queda una franja negra para el título
+  maxOutS = 0, // fondo: como mucho estos segundos (que leer la frase dure más que el clip y se vea en bucle)
 }) {
   if (kind !== 'broll' && kind !== 'talking') throw new Error(`kind inválido: ${kind}`);
   if (!(color in COLOR_FILTERS)) throw new Error(`color inválido: ${color}`);
@@ -79,7 +80,8 @@ export function buildRenderArgs({
   if (segments && kind !== 'talking') throw new Error('los cortes son para vídeos hablando');
   const cut = Array.isArray(segments) && segments.length > 0;
   const speed = kind === 'broll' ? PACE_SPEED[pace] : 1;
-  const outDuration = cut ? totalLength(segments) : +((durationS - inputStartS) / speed).toFixed(3);
+  const full = cut ? totalLength(segments) : +((durationS - inputStartS) / speed).toFixed(3);
+  const outDuration = kind === 'broll' && maxOutS > 0 ? Math.min(full, +maxOutS.toFixed(3)) : full;
   if (!(outDuration > 0)) throw new Error('el vídeo se queda sin duración');
 
   const v = [
@@ -280,7 +282,7 @@ export function startOffset(durationS, frac = 0) {
  */
 export async function renderVariant({
   input, output, kind, music, color, pace, textAss = null, overlays = [], segments = null, musicStartS = 0,
-  musicGainDb = -12, zoom = null, startFrac = 0, band = 0,
+  musicGainDb = -12, zoom = null, startFrac = 0, band = 0, maxOutS = 0,
 }) {
   const { durationS, hasAudio } = await probe(input);
   if (kind === 'talking' && !hasAudio) throw new Error('el vídeo hablando no tiene audio');
@@ -288,7 +290,8 @@ export async function renderVariant({
   try {
     const inputStartS = kind === 'broll' ? startOffset(durationS, startFrac) : 0;
     const speed = kind === 'broll' ? PACE_SPEED[pace] ?? 1 : 1;
-    const outDuration = segments?.length ? totalLength(segments) : (durationS - inputStartS) / speed;
+    const full = segments?.length ? totalLength(segments) : (durationS - inputStartS) / speed;
+    const outDuration = kind === 'broll' && maxOutS > 0 ? Math.min(full, maxOutS) : full;
     let subsFile = null;
     if (textAss) {
       subsFile = path.join(dir, 'text.ass');
@@ -298,7 +301,7 @@ export async function renderVariant({
     const raw = path.join(dir, 'raw.mp4');
     await run('ffmpeg', buildRenderArgs({
       input, output: raw, kind, music, color, pace, durationS, subsFile, overlays, segments, musicStartS, musicGainDb,
-      zoom: z, inputStartS, band,
+      zoom: z, inputStartS, band, maxOutS,
     }));
     await masterAudio(raw, output);
     return output;

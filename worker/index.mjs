@@ -13,8 +13,8 @@ import path from 'node:path';
 import { renderVariant, probe, PACE_SPEED, measureLoudness, musicGainFor } from './render.mjs';
 import { classifyClip } from './classify.mjs';
 import { transcribe, chunkWords, SUB_STYLES } from './subtitles.mjs';
-import { brollAss, talkingAss, zoomExpr, lookFor, hashOf, INKS, BAND_H } from './style.mjs';
-import { clipZones, choosePosition } from './placement.mjs';
+import { brollAss, talkingAss, zoomExpr, lookFor, hashOf, INKS, BAND_H, effectiveLayout, readingSeconds } from './style.mjs';
+import { clipZones, choosePosition, stillFrames } from './placement.mjs';
 import { createMusicPicker, musicStartFor } from './music.mjs';
 import { planCuts, remapWords, mapTime, totalLength } from '../lib/cuts.ts';
 
@@ -65,8 +65,11 @@ async function renderJob({ variant_id }) {
     let segments = null;
     const { durationS } = await probe(input);
     let autoPosition = null;
+    // Frase sobre clip: el vídeo dura algo menos de lo que se tarda en leer el
+    // texto (≈ 3 palabras/s), así se ve dos veces. Nunca menos de 5 s.
+    const maxOutS = clip.kind === 'broll' && p.phrase ? Math.max(5, readingSeconds(p.phrase) * 0.9) : 0;
     // Formato B (franja negra arriba con el título): el vídeo baja.
-    const band = p.phrase && look.layout === 'franja' ? BAND_H : 0;
+    const band = p.phrase && effectiveLayout(p.phrase, look.layout) === 'franja' ? BAND_H : 0;
     if (clip.kind === 'broll') {
       if (p.phrase) {
         // Sin posición elegida a mano: donde el clip esté más tranquilo (la franja va siempre arriba).
@@ -145,7 +148,7 @@ async function renderJob({ variant_id }) {
 
     await renderVariant({
       input, output, kind: clip.kind, music, color: p.color, pace: p.pace, textAss, overlays, segments, musicStartS, musicGainDb,
-      zoom, startFrac: look.startFrac, band,
+      zoom, startFrac: look.startFrac, band, maxOutS,
     });
 
     const outPath = `${variant.user_id}/out/${variant.id}.mp4`;
@@ -169,10 +172,13 @@ async function renderJob({ variant_id }) {
 // Lee duración y tamaño del clip y, si el usuario lo subió "mezclado",
 // decide si es de fondo o hablando. Si hay dudas se queda en "unknown" y la
 // app le pide al usuario que lo confirme.
+/** Dónde se guardan los fotogramas de un clip (solo los lee el servidor, para la IA). */
+const framePath = (userId, clipId, i) => `${userId}/frames/${clipId}/${i}.jpg`;
+
 async function classifyJob({ clip_id }) {
   const { data: clip, error } = await supabase
     .from('studio_clips')
-    .select('id, kind, storage_path')
+    .select('id, user_id, kind, storage_path')
     .eq('id', clip_id)
     .single();
   if (error) throw error;
@@ -185,6 +191,17 @@ async function classifyJob({ clip_id }) {
     await writeFile(input, Buffer.from(await dl.data.arrayBuffer()));
     const meta = await probe(input);
     const update = { duration_s: meta.durationS, width: meta.width, height: meta.height, status: 'ready' };
+    // "El clip manda": 3 fotogramas para que la IA vea qué sale (tema de la frase y gradación).
+    // Si falla, la IA escribe sin verlo, como antes.
+    try {
+      const stills = await stillFrames(input, meta.durationS);
+      for (const [i, buf] of stills.entries()) {
+        const up = await supabase.storage.from(BUCKET).upload(framePath(clip.user_id, clip.id, i), buf, { contentType: 'image/jpeg', upsert: true });
+        if (up.error) throw up.error;
+      }
+    } catch (e) {
+      console.error(`[clip ${clip.id}] fotogramas:`, e?.message ?? e);
+    }
     if (clip.kind === 'unknown') {
       const r = await classifyClip(input);
       update.kind = r.kind;

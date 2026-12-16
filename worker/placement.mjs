@@ -112,3 +112,30 @@ export function clipZones(key, file, durationS) {
   }
   return cache.get(key);
 }
+
+/**
+ * Fotogramas para que la IA vea el clip (tema de la frase y gradación): JPEG
+ * pequeños (360x640) al 20, 50 y 80 % del clip. Devuelve Buffers.
+ */
+export async function stillFrames(file, durationS, fracs = [0.2, 0.5, 0.8]) {
+  const d = Math.max(0.5, Number(durationS) || 1);
+  const out = [];
+  for (const f of fracs) {
+    const args = [
+      '-v', 'error', '-ss', (d * f).toFixed(2), '-i', file, '-frames:v', '1', '-an',
+      '-vf', 'scale=360:640:force_original_aspect_ratio=increase,crop=360:640',
+      '-q:v', '5', '-f', 'image2pipe', '-c:v', 'mjpeg', '-',
+    ];
+    const buf = await new Promise((resolve, reject) => {
+      const p = spawn('ffmpeg', args, { stdio: ['ignore', 'pipe', 'pipe'] });
+      const chunks = [];
+      let err = '';
+      p.stdout.on('data', (b) => chunks.push(b));
+      p.stderr.on('data', (b) => (err += b));
+      p.on('error', reject);
+      p.on('close', (code) => (code === 0 ? resolve(Buffer.concat(chunks)) : reject(new Error(`ffmpeg (fotograma): ${err.slice(-300)}`))));
+    });
+    if (buf.length > 1000) out.push(buf);
+  }
+  return out;
+}
