@@ -3,23 +3,29 @@
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { editVariant } from '../actions';
-import TextPreview from './TextPreview';
-import { ACCENT_HEX, ACCENT_KEYS, INK_HEX, INK_KEYS, MAX_PHRASE, type AccentKey, type InkKey, type LayoutKey } from '@/lib/look';
+import TextPreview, { FONT_SAMPLE } from './TextPreview';
+import {
+  ACCENT_HEX, ACCENT_KEYS, FONT_KEYS, INK_HEX, INK_KEYS, MAX_PHRASE, POSITION_KEYS,
+  type AccentKey, type FontKey, type InkKey, type LayoutKey, type PositionKey,
+} from '@/lib/look';
 
 export type EditableVideo = {
   id: string;
   phrase: string | null;
   keyword: string | null;
   layout: LayoutKey;
-  position: 'arriba' | 'centro' | 'abajo';
+  position: PositionKey;
   accent: AccentKey;
   ink: InkKey;
+  font: FontKey | null;
 };
 
 const ACCENT_NAME: Record<AccentKey, string> = {
   amarillo: 'Amarillo', dorado: 'Dorado', arena: 'Arena', blanco: 'Blanco', rosa: 'Rosa', verde: 'Verde', azul: 'Azul', violeta: 'Violeta',
 };
 const INK_NAME: Record<InkKey, string> = { blanco: 'Blanco', crema: 'Crema', negro: 'Negro' };
+const FONT_NAME: Record<FontKey, string> = { gruesa: 'Gruesa', impacto: 'Impacto', limpia: 'Limpia', elegante: 'Elegante' };
+const POS_NAME: Record<PositionKey, string> = { arriba: 'Arriba', centro: 'Centro', abajo: 'Abajo' };
 
 /** Hoja para editar lo básico de un vídeo: su frase y los colores del texto. */
 export default function StyleEditor({
@@ -37,6 +43,8 @@ export default function StyleEditor({
   const [phrase, setPhrase] = useState(video.phrase ?? '');
   const [accent, setAccent] = useState<AccentKey>(video.accent);
   const [ink, setInk] = useState<InkKey>(video.ink);
+  const [font, setFont] = useState<FontKey | null>(video.font);
+  const [position, setPosition] = useState<PositionKey>(video.position);
   const [toOthers, setToOthers] = useState(others > 0);
   const [save, setSave] = useState(true);
   const [pending, start] = useTransition();
@@ -45,7 +53,11 @@ export default function StyleEditor({
   function submit() {
     setError(null);
     start(async () => {
-      const r = await editVariant({ variantId: video.id, phrase, accent, ink, applyToOthers: toOthers, saveStyle: save });
+      const r = await editVariant({
+        variantId: video.id, phrase, accent, ink, font,
+        position: kind === 'broll' && position !== video.position ? position : null,
+        applyToOthers: toOthers, saveStyle: save,
+      });
       if (!r.ok) setError(r.error);
       else {
         onClose();
@@ -64,7 +76,7 @@ export default function StyleEditor({
 
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 14, alignItems: 'start' }}>
           <TextPreview clipUrl={clipUrl} kind={kind} text={phrase} keyword={video.keyword} layout={video.layout}
-            position={video.position} accent={accent} ink={ink} subSample={subSample} />
+            position={position} accent={accent} ink={ink} font={font} subSample={subSample} />
           <label style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <span className="eyebrow">{kind === 'talking' ? 'Gancho de arriba' : 'Frase del vídeo'}</span>
             <textarea className="input" rows={4} maxLength={MAX_PHRASE} value={phrase} onChange={(e) => setPhrase(e.target.value)}
@@ -72,6 +84,33 @@ export default function StyleEditor({
             <span className="muted" style={{ fontSize: 12 }}>{phrase.length}/{MAX_PHRASE}. La palabra más fuerte sale destacada.</span>
           </label>
         </div>
+
+        <fieldset style={{ border: 0, margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <legend className="eyebrow" style={{ marginBottom: 10 }}>Letra{font ? ` · ${FONT_NAME[font]}` : ''}</legend>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8 }}>
+            {FONT_KEYS.map((f) => (
+              <button key={f} type="button" className="chip" aria-pressed={f === font} onClick={() => setFont(f)}
+                style={{ height: 64, borderRadius: 14, padding: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2,
+                  background: f === font ? 'rgba(123,92,255,.25)' : undefined, borderColor: f === font ? '#7b5cff' : undefined }}>
+                <span style={{ ...FONT_SAMPLE[f], fontSize: 24, lineHeight: 1 }}>Aa</span>
+                <span style={{ fontSize: 11, fontWeight: 600 }}>{FONT_NAME[f]}</span>
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
+        {kind === 'broll' && (
+          <fieldset style={{ border: 0, margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <legend className="eyebrow" style={{ marginBottom: 10 }}>Posición del texto</legend>
+            <div style={{ display: 'flex', gap: 8 }}>
+              {POSITION_KEYS.map((k) => (
+                <button key={k} type="button" className="chip" aria-current={k === position ? 'true' : undefined} onClick={() => setPosition(k)} style={{ flex: 1 }}>
+                  {POS_NAME[k]}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        )}
 
         <fieldset style={{ border: 0, margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
           <legend className="eyebrow" style={{ marginBottom: 10 }}>Palabra destacada · {ACCENT_NAME[accent]}</legend>
@@ -97,12 +136,12 @@ export default function StyleEditor({
           {others > 0 && (
             <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
               <input type="checkbox" checked={toOthers} onChange={(e) => setToOthers(e.target.checked)} style={{ width: 20, height: 20, marginTop: 1 }} />
-              <span>Aplicar estos colores a los otros {others} vídeos <span className="muted">(cada uno mantiene su frase, música y movimiento)</span></span>
+              <span>Aplicar este estilo a los otros {others} vídeos <span className="muted">(letra, colores{kind === 'broll' ? ' y posición' : ''}; cada uno mantiene su frase, música y movimiento)</span></span>
             </label>
           )}
           <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
             <input type="checkbox" checked={save} onChange={(e) => setSave(e.target.checked)} style={{ width: 20, height: 20, marginTop: 1 }} />
-            <span>Guardar como <strong>Mi estilo</strong> <span className="muted">(los próximos proyectos ya salen con estos colores)</span></span>
+            <span>Guardar como <strong>Mi estilo</strong> <span className="muted">(los próximos proyectos ya salen así)</span></span>
           </label>
         </div>
 

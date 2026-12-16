@@ -53,9 +53,10 @@ COPY lib/transcript.ts lib/overlays.ts lib/cuts.ts ./lib/
 COPY --from=deps /app/worker/node_modules ./worker/node_modules
 COPY worker/package.json worker/index.mjs worker/render.mjs worker/classify.mjs worker/subtitles.mjs worker/music.mjs worker/style.mjs ./worker/
 COPY worker/models ./worker/models
-# Fuentes de la marca (Montserrat ExtraBold, OFL). Inter viene de fonts-inter.
+# Fuentes de la marca (OFL): Montserrat ExtraBold, Instrument Serif, Anton e
+# Inter ExtraBold (para la letra «limpia»). Inter SemiBold viene de fonts-inter.
 COPY worker/fonts ./worker/fonts
-RUN mkdir -p /usr/local/share/fonts/studio && cp worker/fonts/*.ttf /usr/local/share/fonts/studio/ && fc-cache -f
+RUN mkdir -p /usr/local/share/fonts/studio && cp worker/fonts/*.ttf worker/fonts/*.otf /usr/local/share/fonts/studio/ && fc-cache -f
 
 ENV NODE_ENV=production \
     STUDIO_WHISPER_BIN=whisper-cli \
@@ -66,6 +67,8 @@ ENV NODE_ENV=production \
 RUN node -e "await import('/app/worker/style.mjs'); await import('/app/worker/classify.mjs')" \
  && fc-match --format='%{family[0]} %{weight}' 'Montserrat:weight=205' | grep -q '^Montserrat 205' \
  && fc-match --format='%{family[0]}' 'Instrument Serif' | grep -q '^Instrument Serif' \
+ && fc-match --format='%{family[0]}' 'Anton' | grep -q '^Anton' \
+ && fc-match --format='%{family[0]} %{weight}' 'Inter:weight=205' | grep -q '^Inter 205' \
  && ffmpeg -hide_banner -filters | grep -q ' ass ' \
  && whisper-cli --help > /dev/null 2>&1
 

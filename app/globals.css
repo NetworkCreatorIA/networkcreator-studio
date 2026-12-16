@@ -71,6 +71,8 @@ fieldset { min-width: 0; }
 
 /* Fuentes de los vídeos (las mismas que usa el worker), para la vista previa. */
 @font-face { font-family: 'NC Montserrat'; src: url('/fonts/Montserrat-ExtraBold.ttf') format('truetype'); font-weight: 800; font-display: swap; }
+@font-face { font-family: 'NC Anton'; src: url('/fonts/Anton-Regular.ttf') format('truetype'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'NC Inter'; src: url('/fonts/Inter-ExtraBold.otf') format('opentype'); font-weight: 800; font-display: swap; }
 @font-face { font-family: 'NC Serif'; src: url('/fonts/InstrumentSerif-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
 @font-face { font-family: 'NC Serif'; src: url('/fonts/InstrumentSerif-Italic.ttf') format('truetype'); font-weight: 400; font-style: italic; font-display: swap; }
 

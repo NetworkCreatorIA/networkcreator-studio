@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
-  ACCENTS, INKS, assColor, brollAss, talkingAss, textEvents, keywordIndex, pickKeyword, planKeywords, bigSize, zoomExpr, lookFor, LAYOUTS,
+  ACCENTS, INKS, DISPLAY_FONTS, resolveLayout, stylesFor, assColor, brollAss, talkingAss, textEvents, keywordIndex, pickKeyword, planKeywords, bigSize, zoomExpr, lookFor, LAYOUTS,
 } from './style.mjs';
 import { chunkWords } from './subtitles.mjs';
 import { renderVariant, run } from './render.mjs';
@@ -84,7 +84,7 @@ test('zoom: hablando entra con empujón y salta; fondo según el movimiento', ()
 
 test('lookFor: usa lo que trae la variante y, si es antigua, uno estable', () => {
   const nuevo = lookFor('v1', { accent: 'arena', layout: 'caja', position: 'abajo', motion: 'golpe', start: 0.15 }, 'broll');
-  assert.deepEqual(nuevo, { accent: ACCENTS.arena, ink: INKS.blanco, layout: 'caja', position: 'abajo', motion: 'golpe', startFrac: 0.15 });
+  assert.deepEqual(nuevo, { accent: ACCENTS.arena, ink: INKS.blanco, font: 'gruesa', layout: 'caja', position: 'abajo', motion: 'golpe', startFrac: 0.15 });
   assert.deepEqual(lookFor('abc', {}, 'broll'), lookFor('abc', {}, 'broll'));
   assert.equal(lookFor('abc', { subs: 'marca' }, 'talking').accent, ACCENTS.dorado);
   // Lo que elige el usuario manda sobre el estilo de subtítulo.
@@ -93,6 +93,21 @@ test('lookFor: usa lo que trae la variante y, si es antigua, uno estable', () =>
   assert.equal(mio.ink, INKS.crema);
   assert.equal(lookFor('abc', { accent: 'constructor', ink: '__proto__' }, 'broll').ink, INKS.blanco);
   assert.ok(Object.values(ACCENTS).includes(lookFor('abc', { accent: 'constructor' }, 'broll').accent));
+});
+
+test('letra elegida: titulares en esa fuente, Anton compensada y elegante = serif', () => {
+  assert.equal(resolveLayout('serif', 'impacto'), 'titular');
+  assert.equal(resolveLayout('caja', 'elegante'), 'serif');
+  assert.equal(resolveLayout('serif', undefined), 'serif');
+  assert.equal(lookFor('v1', { layout: 'serif', font: 'limpia' }, 'broll').layout, 'titular');
+  assert.equal(lookFor('v1', { layout: 'bloque', font: 'elegante' }, 'broll').layout, 'serif');
+  assert.equal(lookFor('v1', { font: 'comic sans' }, 'broll').font, 'gruesa');
+  assert.match(stylesFor(INKS.blanco, 'impacto').join('\n'), /Style: Big,Anton,140,.*?,400,/);
+  assert.match(stylesFor(INKS.blanco, 'limpia').join('\n'), /Style: Box,Inter,72,.*?,800,/);
+  const gruesa = brollAss({ text: 'Nadie te dice que la constancia gana', layout: 'titular', durationS: 4 });
+  const anton = brollAss({ text: 'Nadie te dice que la constancia gana', layout: 'titular', font: 'impacto', durationS: 4 });
+  const fs = (ass) => Number(/Dialogue: 1.*?\\fs(\d+)/.exec(ass)[1]);
+  assert.equal(fs(anton), Math.round(fs(gruesa) * DISPLAY_FONTS.impacto.k));
 });
 
 test('tinta: el resto del texto sale en el color elegido; en negro, con halo claro', () => {

@@ -65,7 +65,7 @@ async function renderJob({ variant_id }) {
     const { durationS } = await probe(input);
     if (clip.kind === 'broll') {
       if (p.phrase) {
-        textAss = (outS) => brollAss({ text: p.phrase, keyword: p.keyword, accent: look.accent, ink: look.ink, layout: look.layout, position: look.position, durationS: outS });
+        textAss = (outS) => brollAss({ text: p.phrase, keyword: p.keyword, accent: look.accent, ink: look.ink, font: look.font, layout: look.layout, position: look.position, durationS: outS });
       }
       zoom = (outS) => zoomExpr({ kind: 'broll', motion: look.motion, durationS: outS });
     }
@@ -85,7 +85,7 @@ async function renderJob({ variant_id }) {
       // Gancho arriba los primeros segundos + subtítulos con la palabra clave grande.
       if (subs.length || p.phrase) {
         const hookS = Math.min(3, Math.max(2, chunks[1]?.end ?? 2.5));
-        const ass = talkingAss({ chunks: subs, accent: look.accent, ink: look.ink, hook: p.phrase || null, hookKeyword: p.keyword, hookLayout: look.layout, hookS });
+        const ass = talkingAss({ chunks: subs, accent: look.accent, ink: look.ink, font: look.font, hook: p.phrase || null, hookKeyword: p.keyword, hookLayout: look.layout, hookS });
         textAss = () => ass;
       }
       zoom = zoomExpr({ kind: 'talking', chunks });

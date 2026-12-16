@@ -4,7 +4,7 @@ import { TREND_FORMATS } from '@/lib/ai/phrases';
 import { isProfileComplete, type ContentProfile } from '@/lib/profile';
 import { localDate, suggestStart, DEFAULT_TZ } from '@/lib/schedule';
 import { projectName, projectStage, type VariantCounts } from '@/lib/project';
-import { isAccent, isInk, LAYOUT_KEYS, type AccentKey, type LayoutKey } from '@/lib/look';
+import { isAccent, isFont, isInk, LAYOUT_KEYS, type AccentKey, type LayoutKey } from '@/lib/look';
 import { isTranscript } from '@/lib/transcript';
 import Nav from '@/app/Nav';
 import AutoRefresh from '@/app/AutoRefresh';
@@ -25,7 +25,7 @@ type Variant = {
   id: string;
   params: {
     phrase?: string | null; keyword?: string | null; color?: string; music?: string | null; pace?: string; subs?: string | null;
-    accent?: string; ink?: string; layout?: string; position?: string;
+    accent?: string; ink?: string; font?: string; layout?: string; position?: string;
   } | null;
   status: string;
   output_path: string | null;
@@ -100,6 +100,7 @@ export default async function ProyectoPage({ params }: { params: { id: string } 
         position: (POSITIONS as readonly string[]).includes(p.position ?? '') ? (p.position as (typeof POSITIONS)[number]) : 'centro',
         accent: isAccent(p.accent) ? p.accent : (p.subs && SUB_ACCENT[p.subs]) || 'amarillo',
         ink: isInk(p.ink) ? p.ink : 'blanco',
+        font: isFont(p.font) ? p.font : null,
       };
     });
   // Un trozo de lo que dice (vídeos hablando) para enseñar los subtítulos en la vista previa.

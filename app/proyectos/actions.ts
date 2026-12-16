@@ -5,7 +5,7 @@ import { requireUser } from '@/utils/auth';
 import { createAdminClient } from '@/utils/supabase/admin';
 import { addDays, checkPlan, intervalSlots, localDate, INTERVALS } from '@/lib/schedule';
 import { cleanTitle } from '@/lib/project';
-import { cleanPhrase, isAccent, isInk, type AccentKey, type InkKey } from '@/lib/look';
+import { cleanPhrase, parseStyle, isAccent, isFont, isInk, isPosition, type AccentKey, type FontKey, type InkKey, type PositionKey } from '@/lib/look';
 
 export type ScheduleInput = {
   clipId: string;
@@ -129,6 +129,10 @@ export type EditInput = {
   phrase: string;
   accent: AccentKey;
   ink: InkKey;
+  /** null: no se toca la letra del vídeo. */
+  font: FontKey | null;
+  /** Solo clips de fondo; null: no se toca. */
+  position: PositionKey | null;
   /** Aplicar los colores a los demás vídeos del proyecto aún sin programar. */
   applyToOthers: boolean;
   /** Guardar los colores como "Mi estilo" para los proyectos nuevos. */
@@ -145,6 +149,9 @@ export async function editVariant(input: EditInput): Promise<ActionResult> {
   const phrase = cleanPhrase(input.phrase);
   if (!UUID.test(input.variantId)) return { ok: false, error: 'Vídeo no válido.' };
   if (!isAccent(input.accent) || !isInk(input.ink)) return { ok: false, error: 'Elige un color de la lista.' };
+  if ((input.font !== null && !isFont(input.font)) || (input.position !== null && !isPosition(input.position))) {
+    return { ok: false, error: 'Elige una letra y una posición de la lista.' };
+  }
   if (phrase.length < 3) return { ok: false, error: 'Escribe la frase del vídeo (mínimo 3 letras).' };
 
   const admin = createAdminClient();
@@ -159,7 +166,13 @@ export async function editVariant(input: EditInput): Promise<ActionResult> {
     return { ok: false, error: v.scheduled_for ? 'Este vídeo ya está programado: quita antes la programación.' : 'Este vídeo aún se está montando.' };
   }
 
-  const colors = { accent: input.accent, ink: input.ink };
+  // Estilo que se comparte: colores, y letra y posición solo si las eligió.
+  const colors = {
+    accent: input.accent,
+    ink: input.ink,
+    ...(input.font ? { font: input.font } : {}),
+    ...(input.position ? { position: input.position } : {}),
+  };
   const p = (v.params ?? {}) as Record<string, unknown>;
   // La palabra destacada se mantiene si sigue en la frase; si no, la elige el worker.
   const keep = typeof p.keyword === 'string' && p.keyword.trim().length > 0
@@ -202,7 +215,9 @@ export async function editVariant(input: EditInput): Promise<ActionResult> {
   }
 
   if (input.saveStyle) {
-    await supabase.from('studio_profiles').update({ style: colors }).eq('user_id', userId);
+    // Se suma a lo que ya tenía (si hoy no tocó la letra, se queda la de antes).
+    const { data: prof } = await supabase.from('studio_profiles').select('style').eq('user_id', userId).maybeSingle();
+    await supabase.from('studio_profiles').update({ style: { ...parseStyle(prof?.style), ...colors } }).eq('user_id', userId);
   }
   refresh(v.clip_id);
   return { ok: true, count: ids.length };

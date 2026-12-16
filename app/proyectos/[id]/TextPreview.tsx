@@ -2,17 +2,28 @@
 
 import { useEffect, useRef, useState } from 'react';
 import {
-  ACCENT_HEX, INK_HEX, ANCHOR_Y, HOOK_TOP, OUT_W, OUT_H, SUB_SIZE, SUB_Y, bigSize, previewLines,
-  type AccentKey, type InkKey, type LayoutKey, type PreviewLine,
+  ACCENT_HEX, INK_HEX, ANCHOR_Y, FONT_K, HOOK_TOP, OUT_W, OUT_H, SUB_SIZE, SUB_Y, bigSize, previewLines, resolveLayout,
+  type AccentKey, type FontKey, type InkKey, type LayoutKey, type PreviewLine,
 } from '@/lib/look';
 
 // libass mide el tamaño por la altura total de la fuente (ascendente +
 // descendente de Windows), no por el "em" como el navegador: em = tamaño × em/altura.
-const FONT: Record<PreviewLine['font'], { family: string; weight: number; em: number }> = {
-  small: { family: 'Inter, sans-serif', weight: 600, em: 2048 / 2478 },
-  big: { family: "'NC Montserrat', Montserrat, sans-serif", weight: 800, em: 1000 / 1379 },
-  serif: { family: "'NC Serif', 'Instrument Serif', serif", weight: 400, em: 1000 / 1300 },
-  box: { family: "'NC Montserrat', Montserrat, sans-serif", weight: 800, em: 1000 / 1379 },
+type Face = { family: string; weight: number; em: number };
+const SMALL: Face = { family: 'Inter, sans-serif', weight: 600, em: 2048 / 2478 };
+const SERIF: Face = { family: "'NC Serif', 'Instrument Serif', serif", weight: 400, em: 1000 / 1300 };
+/** Letra de titulares y palabra grande; em ya incluye la compensación k del worker. */
+const DISPLAY: Record<FontKey, Face> = {
+  gruesa: { family: "'NC Montserrat', Montserrat, sans-serif", weight: 800, em: 1000 / 1379 },
+  elegante: { family: "'NC Montserrat', Montserrat, sans-serif", weight: 800, em: 1000 / 1379 },
+  impacto: { family: "'NC Anton', Anton, sans-serif", weight: 400, em: (2048 / 3550) * FONT_K.impacto },
+  limpia: { family: "'NC Inter', Inter, sans-serif", weight: 800, em: (2048 / 2478) * FONT_K.limpia },
+};
+/** Muestra de cada letra para los botones. */
+export const FONT_SAMPLE: Record<FontKey, React.CSSProperties> = {
+  gruesa: { fontFamily: DISPLAY.gruesa.family, fontWeight: 800 },
+  impacto: { fontFamily: DISPLAY.impacto.family, fontWeight: 400 },
+  limpia: { fontFamily: DISPLAY.limpia.family, fontWeight: 800 },
+  elegante: { fontFamily: SERIF.family, fontWeight: 400, fontStyle: 'italic' },
 };
 
 /**
@@ -20,8 +31,10 @@ const FONT: Record<PreviewLine['font'], { family: string; weight: number; em: nu
  * (mismas fuentes, líneas y posiciones) para ver los cambios al momento.
  */
 export default function TextPreview({
-  clipUrl, kind, text, keyword, layout, position, accent, ink, subSample,
+  clipUrl, kind, text, keyword, layout, position, accent, ink, font, subSample,
 }: {
+  /** null: la del vídeo tal como está (Montserrat o serif según maquetación). */
+  font: FontKey | null;
   clipUrl: string | null;
   kind: 'broll' | 'talking';
   text: string;
@@ -46,10 +59,13 @@ export default function TextPreview({
   const c = INK_HEX[ink];
   const dark = ink === 'negro';
   const halo = dark ? '0 0 6px rgba(255,255,255,.75), 0 0 2px rgba(255,255,255,.9)' : '0 0 6px rgba(0,0,0,.55), 0 3px 6px rgba(0,0,0,.45)';
-  const hookLayout: LayoutKey = kind === 'talking' ? (layout === 'caja' || layout === 'serif' ? layout : 'titular') : layout;
+  const face = DISPLAY[font ?? 'gruesa'];
+  const FONT: Record<PreviewLine['font'], Face> = { small: SMALL, big: face, serif: SERIF, box: face };
+  const final = resolveLayout(layout, font);
+  const hookLayout: LayoutKey = kind === 'talking' ? (final === 'caja' || final === 'serif' ? final : 'titular') : final;
   const lines = kind === 'talking'
-    ? previewLines({ text, keyword, layout: hookLayout, anchorY: HOOK_TOP, top: true, scale: 0.8 })
-    : previewLines({ text, keyword, layout, anchorY: ANCHOR_Y[position] });
+    ? previewLines({ text, keyword, layout: hookLayout, anchorY: HOOK_TOP, top: true, scale: 0.8, font: font ?? undefined })
+    : previewLines({ text, keyword, layout: final, anchorY: ANCHOR_Y[position], font: font ?? undefined });
 
   // Una frase de subtítulo de ejemplo (vídeos hablando): pequeño + última palabra grande.
   const sub = kind === 'talking' && subSample ? subSample.toLocaleLowerCase('es').split(' ').filter(Boolean).slice(0, 6) : [];
@@ -72,8 +88,8 @@ export default function TextPreview({
           l.font === 'box' ? (
             <div key={i} style={{ ...lineStyle(l), textShadow: 'none' }}>
               {/* Caja de libass: el texto + 16 px por cada lado (BorderStyle 3, Outline 16). */}
-              <span style={{ display: 'inline-block', background: a, color: '#08081e', padding: '0 16px', height: l.size + 32,
-                lineHeight: `${l.size + 32}px`, verticalAlign: 'middle' }}>{l.parts[0].text}</span>
+              <span style={{ display: 'inline-block', background: a, color: '#08081e', padding: '0 16px', height: l.size * FONT_K[font ?? 'gruesa'] + 32,
+                lineHeight: `${l.size * FONT_K[font ?? 'gruesa'] + 32}px`, verticalAlign: 'middle' }}>{l.parts[0].text}</span>
             </div>
           ) : (
             <div key={i} style={lineStyle(l)}>
@@ -96,7 +112,7 @@ export default function TextPreview({
             </div>
             {subBig && (
               <div style={{ position: 'absolute', left: 0, width: OUT_W, top: SUB_Y + SUB_SIZE / 2 + 8, textAlign: 'center', fontSize: subBigSize * FONT.big.em,
-                lineHeight: `${subBigSize}px`, fontFamily: FONT.big.family, fontWeight: 800, color: a, textShadow: `0 0 18px ${a}99, ${halo}` }}>
+                lineHeight: `${subBigSize}px`, fontFamily: FONT.big.family, fontWeight: FONT.big.weight, color: a, textShadow: `0 0 18px ${a}99, ${halo}` }}>
                 {subBig}
               </div>
             )}

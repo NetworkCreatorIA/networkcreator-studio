@@ -22,14 +22,29 @@ export const INK_HEX = { blanco: '#FFFFFF', crema: '#F6EEDC', negro: '#111111' }
 export type InkKey = keyof typeof INK_HEX;
 export const INK_KEYS = Object.keys(INK_HEX) as InkKey[];
 
-export const isAccent = (x: unknown): x is AccentKey => typeof x === 'string' && x in ACCENT_HEX;
-export const isInk = (x: unknown): x is InkKey => typeof x === 'string' && x in INK_HEX;
+/** Letra de los titulares (worker/style.mjs DISPLAY_FONTS). k: ver allí. */
+export const FONT_K = { gruesa: 1, impacto: 1.25, limpia: 0.88, elegante: 1 } as const;
+export type FontKey = keyof typeof FONT_K;
+export const FONT_KEYS = Object.keys(FONT_K) as FontKey[];
+export const POSITION_KEYS = ['arriba', 'centro', 'abajo'] as const;
+export type PositionKey = (typeof POSITION_KEYS)[number];
+
+export const isFont = (x: unknown): x is FontKey => typeof x === 'string' && Object.hasOwn(FONT_K, x);
+export const isPosition = (x: unknown): x is PositionKey => typeof x === 'string' && (POSITION_KEYS as readonly string[]).includes(x);
+
+export const isAccent = (x: unknown): x is AccentKey => typeof x === 'string' && Object.hasOwn(ACCENT_HEX, x);
+export const isInk = (x: unknown): x is InkKey => typeof x === 'string' && Object.hasOwn(INK_HEX, x);
 
 /** "Mi estilo": se guarda en el perfil y se aplica a los proyectos nuevos. */
-export type MyStyle = { accent?: AccentKey; ink?: InkKey };
+export type MyStyle = { accent?: AccentKey; ink?: InkKey; font?: FontKey; position?: PositionKey };
 export function parseStyle(x: unknown): MyStyle {
   const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>;
-  return { ...(isAccent(o.accent) ? { accent: o.accent } : {}), ...(isInk(o.ink) ? { ink: o.ink } : {}) };
+  return {
+    ...(isAccent(o.accent) ? { accent: o.accent } : {}),
+    ...(isInk(o.ink) ? { ink: o.ink } : {}),
+    ...(isFont(o.font) ? { font: o.font } : {}),
+    ...(isPosition(o.position) ? { position: o.position } : {}),
+  };
 }
 
 export const MAX_PHRASE = 70;
@@ -120,14 +135,23 @@ export type LayoutKey = (typeof LAYOUT_KEYS)[number];
 export const SUB_Y = 1060;
 export const SUB_SIZE = 58;
 
+/** Maquetación final según la letra (igual que worker/style.mjs resolveLayout). */
+export function resolveLayout(layout: LayoutKey, font?: FontKey | null): LayoutKey {
+  if (font === 'elegante') return 'serif';
+  if (font && layout === 'serif') return 'titular';
+  return layout;
+}
+
 export type PreviewPart = { text: string; key: boolean };
+/** size: tamaño del .ass sin compensar la letra (la vista previa aplica k). */
 export type PreviewLine = { y: number; size: number; lh: number; font: 'small' | 'big' | 'serif' | 'box'; parts: PreviewPart[] };
 
 /** Líneas del texto como las coloca worker/style.mjs (y = centro de la línea). */
 export function previewLines(opts: {
-  text: string; keyword?: string | null; layout: LayoutKey; anchorY: number; top?: boolean; scale?: number;
+  text: string; keyword?: string | null; layout: LayoutKey; anchorY: number; top?: boolean; scale?: number; font?: FontKey;
 }): PreviewLine[] {
   const { layout, anchorY, top = false, scale = 1 } = opts;
+  const fk = FONT_K[opts.font ?? 'gruesa'];
   const words = splitWords(opts.text);
   if (!words.length) return [];
   const k = keywordIndex(words, opts.keyword);
@@ -169,7 +193,7 @@ export function previewLines(opts: {
   }
   const size = Math.round(84 * scale);
   const lines = wrapWords(words, Math.round(17 / scale), 4);
-  const lh = Math.round(size * 1.6);
+  const lh = Math.round(size * fk * 1.6);
   let y = place(lines.length * lh);
   for (const line of lines) { out.push({ y: y + lh / 2, size, lh, font: 'box', parts: [{ text: line.join(' '), key: false }] }); y += lh; }
   return out;
