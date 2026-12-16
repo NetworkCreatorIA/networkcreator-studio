@@ -8,6 +8,7 @@ import { FONT_SETS, isAccent, isFont, isInk, isPosition, normalizeLayout, type A
 import { isTranscript } from '@/lib/transcript';
 import Nav from '@/app/Nav';
 import AutoRefresh from '@/app/AutoRefresh';
+import ProjectProgress from './ProjectProgress';
 import AutoGenerate from '@/app/biblioteca/AutoGenerate';
 import KindButtons from '@/app/biblioteca/KindButtons';
 import GenerateForm from '@/app/variantes/GenerateForm';
@@ -47,7 +48,7 @@ export default async function ProyectoPage({ params }: { params: { id: string } 
 
   const { data: clip } = await supabase
     .from('studio_clips')
-    .select('id, kind, file_name, status, title, created_at, autogen_at, storage_path, transcript, take_of, is_montage, takes_expected, takes_ordered_at, takes_order')
+    .select('id, kind, file_name, status, title, created_at, autogen_at, duration_s, storage_path, transcript, take_of, is_montage, takes_expected, takes_ordered_at, takes_order')
     .eq('id', params.id)
     .maybeSingle();
   if (!clip) notFound();
@@ -203,15 +204,16 @@ export default async function ProyectoPage({ params }: { params: { id: string } 
       )}
       {stage === 'failed' && <p className="card" style={{ margin: 0 }}>No hemos podido leer este vídeo. Prueba a subirlo otra vez en MP4.</p>}
       {(stage === 'creating' || stage === 'rendering' || stage === 'analyzing') && (
-        <p className="card muted" style={{ margin: 0, fontSize: 14 }}>
-          {counts.ready > 0
-            ? `Volviendo a montar ${counts.working} vídeo${counts.working === 1 ? '' : 's'} con tus cambios. En un par de minutos los tienes aquí.`
-            : stage === 'analyzing' && clip.is_montage && clip.kind === 'broll'
-              ? 'Estoy preparando tus tomas. Luego cada uno de los 10 vídeos las combina distinto: unos con una sola toma y otros mezclando varias con cortes y transiciones.'
-            : stage === 'analyzing' && clip.is_montage
-              ? 'Estoy escuchando tus tomas para ponerlas en orden y quitar las repetidas. Luego las junto en un solo vídeo y salen tus 10 vídeos.'
-              : 'Estamos montando 10 vídeos distintos con este clip. Cuando estén, aquí podrás revisarlos y darles el visto bueno para programarlos.'}
-        </p>
+        <ProjectProgress
+          stage={stage}
+          kind={clip.kind === 'broll' || clip.kind === 'talking' ? clip.kind : 'unknown'}
+          durationS={clip.duration_s != null ? Number(clip.duration_s) : null}
+          uploadedAt={new Date(clip.created_at).getTime()}
+          generatedAt={clip.autogen_at ? new Date(clip.autogen_at).getTime() : null}
+          ready={counts.ready}
+          working={counts.working}
+          montage={Boolean(clip.is_montage)}
+        />
       )}
 
       {takeViews.length > 0 && <TakesEditor key={JSON.stringify(slots)} montageId={clip.id} takes={takeViews} locked={takesLocked} kind={clip.kind === 'broll' ? 'broll' : 'talking'} />}

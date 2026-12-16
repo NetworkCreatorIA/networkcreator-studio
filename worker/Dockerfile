@@ -10,7 +10,8 @@ ARG NODE_IMAGE=node:22-bookworm-slim
 FROM debian:bookworm-slim AS whisper
 ARG WHISPER_REF=v1.9.6
 # Modelo multilingüe: "small" es el equilibrio para español (base se queda corto, medium va lento en CPU).
-ARG WHISPER_MODEL=small
+# Cuantizado (q5_1): casi la misma calidad y la mitad de memoria (el worker tiene 1 GB).
+ARG WHISPER_MODEL=small-q5_1
 # Binario portable para VPS x86 modernos (AVX2). En ARM, pasa WHISPER_CPU_FLAGS="-DGGML_NATIVE=OFF".
 ARG WHISPER_CPU_FLAGS="-DGGML_NATIVE=OFF -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON"
 RUN apt-get update \
@@ -22,7 +23,7 @@ RUN cmake -S /src -B /build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
  && cmake --build /build -j"$(nproc)" --target whisper-cli
 RUN curl -fsSL --retry 3 -o /ggml-model.bin \
       "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-${WHISPER_MODEL}.bin" \
- && test "$(stat -c %s /ggml-model.bin)" -gt 50000000
+ && test "$(stat -c %s /ggml-model.bin)" -gt 100000000
 
 # ---- dependencias de Node -----------------------------------------------------
 FROM ${NODE_IMAGE} AS deps

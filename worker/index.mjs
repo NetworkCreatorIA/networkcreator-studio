@@ -437,6 +437,28 @@ async function loop(n) {
   }
 }
 
+/**
+ * Hay un solo worker (railway.json: numReplicas 1): si al arrancar hay trabajos
+ * "running", se quedaron a medias porque se cayó (p. ej. sin memoria). Se
+ * vuelven a poner en cola ya, sin esperar los 30 min del bloqueo; al tercer
+ * intento, fallan (y su clip también, para que la app lo diga).
+ */
+async function recoverOrphans() {
+  const { data, error } = await supabase.from('studio_jobs').select('id, type, payload, attempts').eq('status', 'running');
+  if (error) return console.error('recuperar trabajos:', error.message);
+  for (const j of data ?? []) {
+    const dead = j.attempts >= 3;
+    await supabase
+      .from('studio_jobs')
+      .update({ status: dead ? 'failed' : 'pending', last_error: 'el worker se reinició a mitad (¿sin memoria?)' })
+      .eq('id', j.id)
+      .eq('status', 'running');
+    if (dead && j.payload?.clip_id) await supabase.from('studio_clips').update({ status: 'failed' }).eq('id', j.payload.clip_id);
+    if (dead && j.payload?.variant_id) await supabase.from('studio_variants').update({ status: 'failed' }).eq('id', j.payload.variant_id);
+    console.log(`[job ${j.id}] ${j.type} a medias tras reiniciar: ${dead ? 'falla' : 'otra vez a la cola'}`);
+  }
+}
+
 async function main() {
   const concurrency = Math.max(1, Math.min(8, Number(process.env.STUDIO_CONCURRENCY) || 1));
   for (const sig of ['SIGTERM', 'SIGINT']) {
@@ -447,6 +469,7 @@ async function main() {
     });
   }
   console.log(`Worker de Studio en marcha (${concurrency} a la vez, estilo de texto v2)`);
+  await recoverOrphans();
   await Promise.all(Array.from({ length: concurrency }, (_, i) => loop(i + 1)));
   console.log('Worker parado');
   process.exit(0);

@@ -33,7 +33,7 @@ export async function transcribe(input, opts = {}) {
     await run(bin, [
       '-m', model, '-f', wav, '-l', opts.language || 'auto',
       '-ml', '1', '-sow', // un segmento por palabra, con su tiempo
-      '-oj', '-of', base, '-np', '-t', String(Math.min(8, availableParallelism())),
+      '-oj', '-of', base, '-np', '-t', String(Math.min(4, availableParallelism())), // memoria: el worker tiene 1 GB
     ]);
     const json = JSON.parse(await readFile(base + '.json', 'utf8'));
     return { language: json.result?.language ?? null, words: parseWhisperWords(json) };
