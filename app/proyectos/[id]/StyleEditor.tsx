@@ -14,7 +14,10 @@ export type EditableVideo = {
   phrase: string | null;
   keyword: string | null;
   layout: LayoutKey;
+  /** Donde está ahora el texto. */
   position: PositionKey;
+  /** true: la eligió el worker (zona más tranquila del clip), no el usuario. */
+  positionAuto: boolean;
   accent: AccentKey;
   ink: InkKey;
   font: FontKey | null;
@@ -44,7 +47,7 @@ export default function StyleEditor({
   const [accent, setAccent] = useState<AccentKey>(video.accent);
   const [ink, setInk] = useState<InkKey>(video.ink);
   const [font, setFont] = useState<FontKey | null>(video.font);
-  const [position, setPosition] = useState<PositionKey>(video.position);
+  const [position, setPosition] = useState<PositionKey | 'auto'>(video.positionAuto ? 'auto' : video.position);
   const [toOthers, setToOthers] = useState(others > 0);
   const [save, setSave] = useState(true);
   const [pending, start] = useTransition();
@@ -55,7 +58,7 @@ export default function StyleEditor({
     start(async () => {
       const r = await editVariant({
         variantId: video.id, phrase, accent, ink, font,
-        position: kind === 'broll' && position !== video.position ? position : null,
+        position: kind === 'broll' && position !== (video.positionAuto ? 'auto' : video.position) ? position : null,
         applyToOthers: toOthers, saveStyle: save,
       });
       if (!r.ok) setError(r.error);
@@ -76,7 +79,7 @@ export default function StyleEditor({
 
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 14, alignItems: 'start' }}>
           <TextPreview clipUrl={clipUrl} kind={kind} text={phrase} keyword={video.keyword} layout={video.layout}
-            position={position} accent={accent} ink={ink} font={font} subSample={subSample} />
+            position={position === 'auto' ? video.position : position} accent={accent} ink={ink} font={font} subSample={subSample} />
           <label style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <span className="eyebrow">{kind === 'talking' ? 'Gancho de arriba' : 'Frase del vídeo'}</span>
             <textarea className="input" rows={4} maxLength={MAX_PHRASE} value={phrase} onChange={(e) => setPhrase(e.target.value)}
@@ -103,12 +106,17 @@ export default function StyleEditor({
           <fieldset style={{ border: 0, margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
             <legend className="eyebrow" style={{ marginBottom: 10 }}>Posición del texto</legend>
             <div style={{ display: 'flex', gap: 8 }}>
-              {POSITION_KEYS.map((k) => (
+              {(['auto', ...POSITION_KEYS] as const).map((k) => (
                 <button key={k} type="button" className="chip" aria-current={k === position ? 'true' : undefined} onClick={() => setPosition(k)} style={{ flex: 1 }}>
-                  {POS_NAME[k]}
+                  {k === 'auto' ? '✦ Auto' : POS_NAME[k]}
                 </button>
               ))}
             </div>
+            <span className="muted" style={{ fontSize: 12 }}>
+              {position === 'auto'
+                ? `Auto: va donde el clip está más despejado y se lee mejor (ahora: ${POS_NAME[video.position].toLowerCase()}).`
+                : 'Solo para este vídeo: cada clip tiene su mejor sitio.'}
+            </span>
           </fieldset>
         )}
 
@@ -136,7 +144,7 @@ export default function StyleEditor({
           {others > 0 && (
             <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
               <input type="checkbox" checked={toOthers} onChange={(e) => setToOthers(e.target.checked)} style={{ width: 20, height: 20, marginTop: 1 }} />
-              <span>Aplicar este estilo a los otros {others} vídeos <span className="muted">(letra, colores{kind === 'broll' ? ' y posición' : ''}; cada uno mantiene su frase, música y movimiento)</span></span>
+              <span>Aplicar este estilo a los otros {others} vídeos <span className="muted">(letra y colores; cada uno mantiene su frase, posición, música y movimiento)</span></span>
             </label>
           )}
           <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>

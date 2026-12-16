@@ -4,7 +4,7 @@ import { TREND_FORMATS } from '@/lib/ai/phrases';
 import { isProfileComplete, type ContentProfile } from '@/lib/profile';
 import { localDate, suggestStart, DEFAULT_TZ } from '@/lib/schedule';
 import { projectName, projectStage, type VariantCounts } from '@/lib/project';
-import { isAccent, isFont, isInk, LAYOUT_KEYS, type AccentKey, type LayoutKey } from '@/lib/look';
+import { isAccent, isFont, isInk, isPosition, LAYOUT_KEYS, type AccentKey, type LayoutKey } from '@/lib/look';
 import { isTranscript } from '@/lib/transcript';
 import Nav from '@/app/Nav';
 import AutoRefresh from '@/app/AutoRefresh';
@@ -19,13 +19,12 @@ const BUCKET = 'studio-clips';
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 const SUB_ACCENT: Record<string, AccentKey> = { amarillo: 'amarillo', marca: 'dorado', clasico: 'arena' };
-const POSITIONS = ['arriba', 'centro', 'abajo'] as const;
 
 type Variant = {
   id: string;
   params: {
     phrase?: string | null; keyword?: string | null; color?: string; music?: string | null; pace?: string; subs?: string | null;
-    accent?: string; ink?: string; font?: string; layout?: string; position?: string;
+    accent?: string; ink?: string; font?: string; layout?: string; position?: string; auto_position?: string;
   } | null;
   status: string;
   output_path: string | null;
@@ -97,7 +96,9 @@ export default async function ProyectoPage({ params }: { params: { id: string } 
         keyword: p.keyword ?? null,
         look: look(v),
         layout: (LAYOUT_KEYS as readonly string[]).includes(p.layout ?? '') ? (p.layout as LayoutKey) : 'bloque',
-        position: (POSITIONS as readonly string[]).includes(p.position ?? '') ? (p.position as (typeof POSITIONS)[number]) : 'centro',
+        // Elegida a mano, o la que escogió el worker mirando el clip.
+        position: isPosition(p.position) ? p.position : isPosition(p.auto_position) ? p.auto_position : 'centro',
+        positionAuto: !isPosition(p.position),
         accent: isAccent(p.accent) ? p.accent : (p.subs && SUB_ACCENT[p.subs]) || 'amarillo',
         ink: isInk(p.ink) ? p.ink : 'blanco',
         font: isFont(p.font) ? p.font : null,

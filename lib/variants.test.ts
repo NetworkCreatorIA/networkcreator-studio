@@ -64,10 +64,11 @@ test('aspecto: dos variantes seguidas nunca empiezan igual y el amarillo sale en
       const a = plan[i - 1].look;
       const b = plan[i].look;
       assert.notEqual(a.layout, b.layout);
-      assert.notEqual(a.position, b.position);
       assert.notEqual(a.motion, b.motion);
     }
     assert.ok(plan.filter((v) => v.look.accent === 'amarillo').length >= 5, `seed ${seed}`);
     assert.equal(new Set(plan.map((v) => v.look.layout)).size, 5);
+    // La posición no se reparte aquí: la elige el worker mirando el clip.
+    assert.ok(plan.every((v) => !('position' in v.look)));
   }
 });

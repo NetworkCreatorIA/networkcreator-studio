@@ -31,7 +31,7 @@ test('cleanPhrase quita lo que rompería el .ass y recorta', () => {
 
 test('parseStyle ignora valores que no existen', () => {
   assert.deepEqual(parseStyle({ accent: 'rosa', ink: 'crema' }), { accent: 'rosa', ink: 'crema' });
-  assert.deepEqual(parseStyle({ font: 'impacto', position: 'abajo', accent: 'constructor' }), { font: 'impacto', position: 'abajo' });
+  assert.deepEqual(parseStyle({ font: 'impacto', position: 'abajo', accent: 'constructor' }), { font: 'impacto' });
   assert.deepEqual(parseStyle({ accent: 'fucsia', ink: 3 }), {});
   assert.deepEqual(parseStyle(null), {});
 });

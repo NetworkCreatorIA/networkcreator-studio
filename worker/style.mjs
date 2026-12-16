@@ -435,7 +435,7 @@ export const MOTIONS = ['acercar', 'golpe', 'alejar'];
 
 // Número estable a partir del id: variantes antiguas sin "look" en params
 // reciben uno igualmente, y siempre el mismo.
-function hashOf(id) {
+export function hashOf(id) {
   let h = 2166136261;
   for (const ch of String(id)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
   return h >>> 0;
@@ -454,7 +454,8 @@ export function lookFor(variantId, p, kind) {
     ink: Object.hasOwn(INKS, p.ink) ? INKS[p.ink] : INKS.blanco,
     font: Object.hasOwn(DISPLAY_FONTS, p.font) ? p.font : 'gruesa',
     layout: resolveLayout(oneOf(LAYOUTS, p.layout, h >>> 3), p.font),
-    position: oneOf(POSITIONS, p.position, h >>> 6),
+    // Sin posición elegida a mano: la decide el worker mirando el clip (placement.mjs).
+    position: POSITIONS.includes(p.position) ? p.position : null,
     motion: oneOf(MOTIONS, p.motion, h >>> 9),
     startFrac: Number.isFinite(p.start) ? Math.max(0, Math.min(0.5, p.start)) : [0, 0.15, 0.3][(h >>> 12) % 3],
   };

@@ -35,15 +35,17 @@ export const isPosition = (x: unknown): x is PositionKey => typeof x === 'string
 export const isAccent = (x: unknown): x is AccentKey => typeof x === 'string' && Object.hasOwn(ACCENT_HEX, x);
 export const isInk = (x: unknown): x is InkKey => typeof x === 'string' && Object.hasOwn(INK_HEX, x);
 
-/** "Mi estilo": se guarda en el perfil y se aplica a los proyectos nuevos. */
-export type MyStyle = { accent?: AccentKey; ink?: InkKey; font?: FontKey; position?: PositionKey };
+/**
+ * "Mi estilo": se guarda en el perfil y se aplica a los proyectos nuevos.
+ * Sin posición: depende de cada clip (la elige el worker donde mejor se lee).
+ */
+export type MyStyle = { accent?: AccentKey; ink?: InkKey; font?: FontKey };
 export function parseStyle(x: unknown): MyStyle {
   const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>;
   return {
     ...(isAccent(o.accent) ? { accent: o.accent } : {}),
     ...(isInk(o.ink) ? { ink: o.ink } : {}),
     ...(isFont(o.font) ? { font: o.font } : {}),
-    ...(isPosition(o.position) ? { position: o.position } : {}),
   };
 }
 

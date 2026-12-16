@@ -13,7 +13,6 @@ export const SUB_STYLES = ['clasico', 'amarillo', 'marca'] as const;
 // posición, otro movimiento de cámara y otro segundo de arranque.
 export const ACCENTS = ['amarillo', 'dorado', 'arena'] as const;
 export const LAYOUTS = ['bloque', 'titular', 'palabra', 'caja', 'serif'] as const;
-export const POSITIONS = ['centro', 'arriba', 'abajo'] as const;
 export const MOTIONS = ['acercar', 'golpe', 'alejar'] as const;
 export const STARTS = [0, 0.15, 0.3] as const;
 /** Amarillo en al menos la mitad de los vídeos (guía de estilo). */
@@ -31,7 +30,6 @@ export type Layout = (typeof LAYOUTS)[number];
 export type Look = {
   accent: Accent;
   layout: Layout;
-  position: (typeof POSITIONS)[number];
   motion: (typeof MOTIONS)[number];
   start: number; // fracción del clip de fondo donde empieza
 };
@@ -123,14 +121,13 @@ export function planVariants(opts: PlanOptions): VariantPlan[] {
   // Cada dimensión del aspecto rota con un desfase al azar y a su propio ritmo,
   // así dos variantes seguidas no comparten casi nada.
   const off = () => Math.floor(rand() * 12);
-  const [o1, o2, o3, o4, o5] = [off(), off(), off(), off(), off()];
+  const [o1, o2, , o4, o5] = [off(), off(), off(), off(), off()];
   return chosen.map((c, i) => ({
     ...c,
     phraseIndex: i,
     look: {
       accent: c.subs ? SUB_ACCENT[c.subs] : ACCENT_CYCLE[(i + o1) % ACCENT_CYCLE.length],
       layout: LAYOUTS[(i + o2) % LAYOUTS.length],
-      position: POSITIONS[(i + o3) % POSITIONS.length],
       motion: MOTIONS[(i + o4) % MOTIONS.length],
       start: STARTS[(i + o5) % STARTS.length],
     },

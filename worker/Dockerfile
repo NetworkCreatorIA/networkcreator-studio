@@ -51,7 +51,7 @@ WORKDIR /app
 RUN echo '{"type":"module","private":true}' > /app/package.json
 COPY lib/transcript.ts lib/overlays.ts lib/cuts.ts ./lib/
 COPY --from=deps /app/worker/node_modules ./worker/node_modules
-COPY worker/package.json worker/index.mjs worker/render.mjs worker/classify.mjs worker/subtitles.mjs worker/music.mjs worker/style.mjs ./worker/
+COPY worker/package.json worker/index.mjs worker/render.mjs worker/classify.mjs worker/subtitles.mjs worker/music.mjs worker/style.mjs worker/placement.mjs ./worker/
 COPY worker/models ./worker/models
 # Fuentes de la marca (OFL): Montserrat ExtraBold, Instrument Serif, Anton e
 # Inter ExtraBold (para la letra «limpia»). Inter SemiBold viene de fonts-inter.

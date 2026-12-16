@@ -171,8 +171,8 @@ async function createVariants(supabase: Supa, userId: string, input: GenerateInp
         params: {
           color: v.color, music: v.music, pace: v.pace, subs: v.subs,
           phrase: phrase?.text ?? null, format: phrase?.format ?? null, keyword: phrase?.keyword ?? null,
-          ...v.look, // acento, maquetación, posición, movimiento y arranque (worker/style.mjs)
-          ...mine, // acento y tinta del usuario, si los eligió
+          ...v.look, // acento, maquetación, movimiento y arranque; la posición la elige el worker mirando el clip
+          ...mine, // letra y colores del usuario, si los eligió
         },
         caption: ai.title,
         hashtags: ai.hashtags, // siempre 5

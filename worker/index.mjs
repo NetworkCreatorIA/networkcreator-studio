@@ -13,7 +13,8 @@ import path from 'node:path';
 import { renderVariant, probe, PACE_SPEED, measureLoudness, musicGainFor } from './render.mjs';
 import { classifyClip } from './classify.mjs';
 import { transcribe, chunkWords, SUB_STYLES } from './subtitles.mjs';
-import { brollAss, talkingAss, zoomExpr, lookFor } from './style.mjs';
+import { brollAss, talkingAss, zoomExpr, lookFor, hashOf, INKS } from './style.mjs';
+import { clipZones, choosePosition } from './placement.mjs';
 import { createMusicPicker, musicStartFor } from './music.mjs';
 import { planCuts, remapWords, mapTime, totalLength } from '../lib/cuts.ts';
 
@@ -63,9 +64,21 @@ async function renderJob({ variant_id }) {
     let zoom = null;
     let segments = null;
     const { durationS } = await probe(input);
+    let autoPosition = null;
     if (clip.kind === 'broll') {
       if (p.phrase) {
-        textAss = (outS) => brollAss({ text: p.phrase, keyword: p.keyword, accent: look.accent, ink: look.ink, font: look.font, layout: look.layout, position: look.position, durationS: outS });
+        // Sin posición elegida a mano: donde el clip esté más tranquilo.
+        let position = look.position;
+        if (!position) {
+          try {
+            const zones = await clipZones(clip.storage_path, input, durationS);
+            position = autoPosition = choosePosition(zones, hashOf(variant.id) >>> 6, { lightInk: look.ink !== INKS.negro });
+          } catch (e) {
+            console.error(`[variante ${variant.id}] posición:`, e?.message ?? e);
+            position = 'centro';
+          }
+        }
+        textAss = (outS) => brollAss({ text: p.phrase, keyword: p.keyword, accent: look.accent, ink: look.ink, font: look.font, layout: look.layout, position, durationS: outS });
       }
       zoom = (outS) => zoomExpr({ kind: 'broll', motion: look.motion, durationS: outS });
     }
@@ -138,7 +151,9 @@ async function renderJob({ variant_id }) {
       .upload(outPath, await readFile(output), { contentType: 'video/mp4', upsert: true });
     if (up.error) throw up.error;
 
-    await supabase.from('studio_variants').update({ status: 'ready', output_path: outPath }).eq('id', variant.id);
+    // auto_position: dónde quedó el texto, para que la app lo enseñe al editar.
+    const done = { status: 'ready', output_path: outPath, ...(autoPosition ? { params: { ...p, auto_position: autoPosition } } : {}) };
+    await supabase.from('studio_variants').update(done).eq('id', variant.id);
     await supabase.from('studio_clips').update({ times_used: clip.times_used + 1 }).eq('id', clip.id);
   } catch (e) {
     await supabase.from('studio_variants').update({ status: 'failed' }).eq('id', variant.id);

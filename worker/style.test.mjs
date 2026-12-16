@@ -86,6 +86,9 @@ test('lookFor: usa lo que trae la variante y, si es antigua, uno estable', () =>
   const nuevo = lookFor('v1', { accent: 'arena', layout: 'caja', position: 'abajo', motion: 'golpe', start: 0.15 }, 'broll');
   assert.deepEqual(nuevo, { accent: ACCENTS.arena, ink: INKS.blanco, font: 'gruesa', layout: 'caja', position: 'abajo', motion: 'golpe', startFrac: 0.15 });
   assert.deepEqual(lookFor('abc', {}, 'broll'), lookFor('abc', {}, 'broll'));
+  // Sin posición a mano: null, y el worker la elige mirando el clip.
+  assert.equal(lookFor('abc', {}, 'broll').position, null);
+  assert.equal(lookFor('abc', { position: 'lado' }, 'broll').position, null);
   assert.equal(lookFor('abc', { subs: 'marca' }, 'talking').accent, ACCENTS.dorado);
   // Lo que elige el usuario manda sobre el estilo de subtítulo.
   const mio = lookFor('abc', { subs: 'marca', accent: 'rosa', ink: 'crema' }, 'talking');

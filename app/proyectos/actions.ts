@@ -131,11 +131,14 @@ export type EditInput = {
   ink: InkKey;
   /** null: no se toca la letra del vídeo. */
   font: FontKey | null;
-  /** Solo clips de fondo; null: no se toca. */
-  position: PositionKey | null;
-  /** Aplicar los colores a los demás vídeos del proyecto aún sin programar. */
+  /**
+   * Solo clips de fondo y solo este vídeo (cada clip tiene su mejor sitio).
+   * 'auto': que la elija el worker donde mejor se lee; null: no se toca.
+   */
+  position: PositionKey | 'auto' | null;
+  /** Aplicar letra y colores a los demás vídeos del proyecto aún sin programar. */
   applyToOthers: boolean;
-  /** Guardar los colores como "Mi estilo" para los proyectos nuevos. */
+  /** Guardar letra y colores como "Mi estilo" para los proyectos nuevos. */
   saveStyle: boolean;
 };
 
@@ -149,7 +152,7 @@ export async function editVariant(input: EditInput): Promise<ActionResult> {
   const phrase = cleanPhrase(input.phrase);
   if (!UUID.test(input.variantId)) return { ok: false, error: 'Vídeo no válido.' };
   if (!isAccent(input.accent) || !isInk(input.ink)) return { ok: false, error: 'Elige un color de la lista.' };
-  if ((input.font !== null && !isFont(input.font)) || (input.position !== null && !isPosition(input.position))) {
+  if ((input.font !== null && !isFont(input.font)) || (input.position !== null && input.position !== 'auto' && !isPosition(input.position))) {
     return { ok: false, error: 'Elige una letra y una posición de la lista.' };
   }
   if (phrase.length < 3) return { ok: false, error: 'Escribe la frase del vídeo (mínimo 3 letras).' };
@@ -166,14 +169,16 @@ export async function editVariant(input: EditInput): Promise<ActionResult> {
     return { ok: false, error: v.scheduled_for ? 'Este vídeo ya está programado: quita antes la programación.' : 'Este vídeo aún se está montando.' };
   }
 
-  // Estilo que se comparte: colores, y letra y posición solo si las eligió.
+  // Estilo que se comparte: colores, y la letra solo si la eligió. La posición no:
+  // es de este vídeo, porque el mejor sitio depende de lo que se ve en cada clip.
   const colors = {
     accent: input.accent,
     ink: input.ink,
     ...(input.font ? { font: input.font } : {}),
-    ...(input.position ? { position: input.position } : {}),
   };
-  const p = (v.params ?? {}) as Record<string, unknown>;
+  const p = { ...((v.params ?? {}) as Record<string, unknown>) };
+  if (input.position === 'auto') delete p.position;
+  else if (input.position) p.position = input.position;
   // La palabra destacada se mantiene si sigue en la frase; si no, la elige el worker.
   const keep = typeof p.keyword === 'string' && p.keyword.trim().length > 0
     && phrase.toLocaleLowerCase('es').includes(p.keyword.trim().toLocaleLowerCase('es'));
