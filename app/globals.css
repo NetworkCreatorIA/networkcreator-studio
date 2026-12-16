@@ -1,0 +1,39 @@
+/* Paleta de Network Creator (la misma que la landing y la app antigua). */
+:root {
+  --bg: #08081e;
+  --bg-2: #0c0b29;
+  --panel: rgba(255, 255, 255, 0.04);
+  --border: rgba(139, 124, 246, 0.22);
+  --border-strong: rgba(139, 124, 246, 0.5);
+  --violet: #8b7cf6;
+  --violet-bright: #7b5cff;
+  --violet-2: #9d7bff;
+  --sky: #8fd0ff;
+  --text: #edecff;
+  --text-2: #c9c8ee;
+  --muted: #9a99c9;
+  --grad-cta: linear-gradient(120deg, #7b5cff 0%, #9d7bff 100%);
+  --grad-text: linear-gradient(125deg, #b6a6ff 0%, #8fd0ff 100%);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  min-height: 100vh;
+  background: radial-gradient(70% 35% at 50% 0%, rgba(123, 92, 255, 0.24), transparent 70%), var(--bg);
+  color: var(--text);
+  font-family: Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3 { font-family: 'Space Grotesk', sans-serif; font-weight: 600; letter-spacing: -0.02em; margin: 0; }
+a { color: var(--sky); }
+.eyebrow { font-family: 'Space Mono', monospace; font-size: 11px; letter-spacing: 0.25em; text-transform: uppercase; color: var(--violet); }
+.card { background: var(--panel); border: 1px solid var(--border); border-radius: 18px; padding: 16px; }
+.btn { min-height: 48px; border-radius: 14px; border: 1px solid var(--border); background: transparent; color: var(--text);
+  font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 15px; padding: 0 18px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; }
+.btn-primary { border: none; background: var(--grad-cta); color: #fff; box-shadow: 0 8px 30px rgba(123, 92, 255, 0.4); }
+.btn:disabled { opacity: 0.5; cursor: default; }
+.input { width: 100%; min-height: 48px; border-radius: 12px; border: 1px solid var(--border); background: var(--panel);
+  color: var(--text); padding: 0 14px; font-size: 15px; font-family: Inter, sans-serif; }
+.muted { color: var(--muted); }
+.wrap { max-width: 720px; margin: 0 auto; padding: 28px 20px 48px; display: flex; flex-direction: column; gap: 18px; }

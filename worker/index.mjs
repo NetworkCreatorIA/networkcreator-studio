@@ -1,0 +1,106 @@
+// Worker de render. Corre en un servidor propio (no en Vercel): coge trabajos
+// de studio_jobs, descarga el clip, renderiza la variante y sube el resultado.
+//
+// Variables: NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
+// STUDIO_MUSIC_DIR (carpeta con subcarpetas por estilo: energetica/, chill/…
+// SOLO música con licencia), STUDIO_FONT (opcional).
+
+import { createClient } from '@supabase/supabase-js';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { renderVariant } from './render.mjs';
+
+const BUCKET = 'studio-clips';
+const MAX_ATTEMPTS = 3;
+const IDLE_MS = 5000;
+
+const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, {
+  auth: { persistSession: false },
+});
+
+async function pickMusic(style) {
+  const base = process.env.STUDIO_MUSIC_DIR;
+  if (!base) throw new Error('Falta STUDIO_MUSIC_DIR');
+  const dir = path.join(base, String(style).replace(/[^a-z0-9_-]/gi, ''));
+  const files = (await readdir(dir)).filter((f) => /\.(mp3|m4a|aac|wav)$/i.test(f));
+  if (!files.length) throw new Error(`No hay música en ${dir}`);
+  return path.join(dir, files[Math.floor(Math.random() * files.length)]);
+}
+
+async function renderJob({ variant_id }) {
+  const { data: variant, error } = await supabase
+    .from('studio_variants')
+    .select('id, user_id, params, clip:studio_clips(id, kind, storage_path, times_used)')
+    .eq('id', variant_id)
+    .single();
+  if (error) throw error;
+  const clip = variant.clip;
+  if (clip.kind === 'unknown') throw new Error('El clip aún no está clasificado');
+
+  await supabase.from('studio_variants').update({ status: 'rendering' }).eq('id', variant.id);
+  const dir = await mkdtemp(path.join(tmpdir(), 'studio-job-'));
+  try {
+    const dl = await supabase.storage.from(BUCKET).download(clip.storage_path);
+    if (dl.error) throw dl.error;
+    const input = path.join(dir, 'in' + path.extname(clip.storage_path));
+    await writeFile(input, Buffer.from(await dl.data.arrayBuffer()));
+
+    const p = variant.params ?? {};
+    const music = clip.kind === 'broll' || p.music ? await pickMusic(p.music || 'energetica') : null;
+    const output = path.join(dir, 'out.mp4');
+    await renderVariant({ input, output, kind: clip.kind, music, phrase: p.phrase, color: p.color, pace: p.pace });
+
+    const outPath = `${variant.user_id}/out/${variant.id}.mp4`;
+    const up = await supabase.storage
+      .from(BUCKET)
+      .upload(outPath, await readFile(output), { contentType: 'video/mp4', upsert: true });
+    if (up.error) throw up.error;
+
+    await supabase.from('studio_variants').update({ status: 'ready', output_path: outPath }).eq('id', variant.id);
+    await supabase.from('studio_clips').update({ times_used: clip.times_used + 1 }).eq('id', clip.id);
+  } catch (e) {
+    await supabase.from('studio_variants').update({ status: 'failed' }).eq('id', variant.id);
+    throw e;
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+const HANDLERS = { render_variant: renderJob };
+
+async function tick() {
+  const { data, error } = await supabase.rpc('studio_claim_job');
+  if (error) throw error;
+  const job = data?.[0];
+  if (!job) return false;
+  try {
+    const handler = HANDLERS[job.type];
+    if (!handler) throw new Error(`Tipo de trabajo desconocido: ${job.type}`);
+    await handler(job.payload);
+    await supabase.from('studio_jobs').update({ status: 'done', last_error: null }).eq('id', job.id);
+  } catch (e) {
+    const failed = job.attempts >= MAX_ATTEMPTS;
+    await supabase
+      .from('studio_jobs')
+      .update({ status: failed ? 'failed' : 'pending', last_error: String(e?.message ?? e).slice(0, 1000) })
+      .eq('id', job.id);
+    console.error(`[job ${job.id}]`, e?.message ?? e);
+  }
+  return true;
+}
+
+async function main() {
+  console.log('Worker de Studio en marcha');
+  for (;;) {
+    let worked = false;
+    try {
+      worked = await tick();
+    } catch (e) {
+      console.error('[worker]', e?.message ?? e);
+    }
+    if (!worked) await new Promise((r) => setTimeout(r, IDLE_MS));
+  }
+}
+
+main();

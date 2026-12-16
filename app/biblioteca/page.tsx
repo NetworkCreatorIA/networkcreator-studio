@@ -1,0 +1,95 @@
+import { createClient } from '@/utils/supabase/server';
+import { contentForecast, PLANS, type PlanId } from '@/lib/plan';
+import Uploader from './Uploader';
+
+type Clip = {
+  id: string;
+  kind: 'broll' | 'talking' | 'unknown';
+  file_name: string | null;
+  duration_s: number | null;
+  times_used: number;
+  status: string;
+};
+
+const KIND_LABEL: Record<Clip['kind'], string> = {
+  broll: 'De fondo',
+  talking: 'Hablando',
+  unknown: 'Por clasificar',
+};
+
+export default async function BibliotecaPage() {
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  const userId = claims!.claims.sub as string;
+
+  const [{ data: profile }, { data: clips }] = await Promise.all([
+    supabase.from('studio_profiles').select('plan, daily_limit').eq('user_id', userId).maybeSingle(),
+    supabase
+      .from('studio_clips')
+      .select('id, kind, file_name, duration_s, times_used, status')
+      .order('created_at', { ascending: false })
+      .limit(200),
+  ]);
+
+  const list = (clips ?? []) as Clip[];
+  const plan = ((profile?.plan as PlanId) ?? 'none') in PLANS ? ((profile?.plan as PlanId) ?? 'none') : 'none';
+  // Sin plan todavía, enseñamos la previsión con el plan Básico (10/día).
+  const daily = profile?.daily_limit || PLANS.basico.dailyLimit;
+  const unused = list.filter((c) => c.times_used === 0).length;
+  const f = contentForecast(unused, daily);
+  const count = (k: Clip['kind']) => list.filter((c) => c.kind === k).length;
+
+  return (
+    <main className="wrap">
+      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <span className="eyebrow">Biblioteca</span>
+          <h1 style={{ fontSize: 28 }}>Tu contenido</h1>
+        </div>
+        <a href="/logout" className="muted" style={{ fontSize: 13 }}>Salir</a>
+      </header>
+
+      <section className="card" aria-label="Previsión de contenido" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', textAlign: 'center' }}>
+          <Stat value={f.clips} label="clips sin usar" />
+          <Stat value={f.days} label="días" color="#b6a6ff" />
+          <Stat value={f.videos} label="vídeos" color="#8fd0ff" />
+        </div>
+        <p style={{ margin: 0, fontSize: 13, textAlign: 'center', color: 'var(--text-2)' }}>
+          Cada clip da 10 variantes. Con {daily} vídeos al día ({plan === 'none' ? 'plan Básico' : PLANS[plan].label}).
+        </p>
+      </section>
+
+      <Uploader userId={userId} />
+
+      <section style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <h2 style={{ fontSize: 18 }}>
+          Clips <span className="muted" style={{ fontSize: 14, fontWeight: 500 }}>· {count('broll')} de fondo · {count('talking')} hablando{count('unknown') ? ` · ${count('unknown')} por clasificar` : ''}</span>
+        </h2>
+        {list.length === 0 ? (
+          <p className="muted" style={{ margin: 0 }}>Aún no has subido nada. Empieza por una carpeta de clips.</p>
+        ) : (
+          <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {list.map((c) => (
+              <li key={c.id} className="card" style={{ padding: 12, display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center' }}>
+                <span style={{ fontSize: 14, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.file_name ?? 'clip'}</span>
+                <span className="muted" style={{ fontSize: 12, flex: 'none' }}>
+                  {KIND_LABEL[c.kind]} · {c.times_used === 0 ? 'Nuevo' : `Usado ${c.times_used}×`}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </main>
+  );
+}
+
+function Stat({ value, label, color }: { value: number; label: string; color?: string }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column' }}>
+      <span style={{ fontFamily: 'Space Grotesk, sans-serif', fontWeight: 700, fontSize: 28, color }}>{value}</span>
+      <span className="muted" style={{ fontSize: 12 }}>{label}</span>
+    </div>
+  );
+}
