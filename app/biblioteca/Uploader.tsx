@@ -37,7 +37,7 @@ export default function Uploader({ userId, idea }: { userId: string; idea?: { id
     if (!list.length) return;
     // Una idea es un solo vídeo: si llegan varios, son sus tomas.
     if (idea && list.length > 1) return send(list, true);
-    if (!idea && kind === 'talking' && list.length > 1) {
+    if (!idea && kind !== 'unknown' && list.length > 1) {
       setOpen(false);
       setAsk(list);
       return;
@@ -55,7 +55,7 @@ export default function Uploader({ userId, idea }: { userId: string; idea?: { id
     let sent = 0;
     if (asTakes) {
       try {
-        takeOf = await createMontage({ count: list.length, ideaId: idea?.id });
+        takeOf = await createMontage({ count: list.length, ideaId: idea?.id, kind: idea ? 'talking' : kind === 'broll' ? 'broll' : 'talking' });
       } catch (e) {
         setErrors([e instanceof Error ? e.message : 'No se ha podido crear el proyecto']);
         setProgress(null);
@@ -143,21 +143,36 @@ export default function Uploader({ userId, idea }: { userId: string; idea?: { id
           </div>
         </div>
       )}
-      {ask && (
-        <div className="card" role="dialog" aria-label="¿Qué son estos vídeos?" style={{ display: 'flex', flexDirection: 'column', gap: 10, borderColor: '#7b5cff' }}>
-          <p style={{ margin: 0, fontWeight: 600 }}>Has elegido {ask.length} vídeos hablando. ¿Qué son?</p>
-          <button type="button" className="btn btn-primary" onClick={() => send(ask, true)} style={{ textAlign: 'left' }}>
-            Un solo vídeo grabado en {ask.length} tomas
-            <span style={{ display: 'block', fontSize: 12, fontWeight: 400, opacity: 0.85 }}>Las ordenamos por lo que dices, quitamos las repetidas y las juntamos.</span>
-          </button>
-          <button type="button" className="btn" onClick={() => send(ask, false)} style={{ textAlign: 'left' }}>
-            {ask.length} vídeos distintos
-            <span style={{ display: 'block', fontSize: 12, fontWeight: 400, opacity: 0.85 }}>Cada uno es un proyecto con sus 10 vídeos.</span>
-          </button>
-          <button type="button" className="muted" onClick={() => { setAsk(null); if (input.current) input.current.value = ''; }}
-            style={{ background: 'none', border: 0, fontSize: 13, cursor: 'pointer', alignSelf: 'flex-start' }}>Cancelar</button>
-        </div>
-      )}
+      {ask && (() => {
+        const n = ask.length;
+        // Grabados con poco tiempo de diferencia: seguramente son del mismo momento.
+        const times = ask.map((f) => f.lastModified).filter((t) => t > 0);
+        const close = times.length === n && Math.max(...times) - Math.min(...times) < 3 * 3600 * 1000;
+        const talking = kind === 'talking';
+        const together = talking
+          ? { title: `Un solo vídeo grabado en ${n} tomas`, hint: 'Las ordenamos por lo que dices, quitamos las repetidas y las juntamos.' }
+          : { title: 'Mezclarlos en un mismo proyecto', hint: 'Para tomas del mismo sitio o momento: cada uno de los 10 vídeos las combina distinto, con cortes y transiciones, o usa una sola.' };
+        const apart = { title: `${n} proyectos distintos`, hint: talking ? 'Cada vídeo es un proyecto con sus 10 vídeos.' : 'Cada clip da sus propios 10 vídeos.' };
+        const first = talking || close;
+        const opts = [
+          { key: 'together', ...together, takes: true, rec: !talking && close },
+          { key: 'apart', ...apart, takes: false, rec: !talking && !close },
+        ];
+        if (!first) opts.reverse();
+        return (
+          <div className="card" role="dialog" aria-label="¿Qué son estos vídeos?" style={{ display: 'flex', flexDirection: 'column', gap: 10, borderColor: '#7b5cff' }}>
+            <p style={{ margin: 0, fontWeight: 600 }}>Has elegido {n} vídeos {talking ? 'hablando' : 'de fondo'}. ¿Qué son?</p>
+            {opts.map((o, i) => (
+              <button key={o.key} type="button" className={i === 0 ? 'btn btn-primary' : 'btn'} onClick={() => send(ask, o.takes)} style={{ textAlign: 'left' }}>
+                {o.title}{o.rec ? ' (recomendado)' : ''}
+                <span style={{ display: 'block', fontSize: 12, fontWeight: 400, opacity: 0.85 }}>{o.hint}</span>
+              </button>
+            ))}
+            <button type="button" className="muted" onClick={() => { setAsk(null); if (input.current) input.current.value = ''; }}
+              style={{ background: 'none', border: 0, fontSize: 13, cursor: 'pointer', alignSelf: 'flex-start' }}>Cancelar</button>
+          </div>
+        );
+      })()}
       <input
         ref={input}
         type="file"

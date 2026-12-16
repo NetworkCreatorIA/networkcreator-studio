@@ -15,10 +15,12 @@ export async function registerClip(input: { path: string; fileName: string; kind
 
   // Toma de un vídeo grabado a trozos: el montaje tiene que ser suyo (RLS).
   let takeOf: string | null = null;
+  let takeKind: 'broll' | 'talking' = 'talking';
   if (input.takeOf) {
-    const { data: m } = await supabase.from('studio_clips').select('id, is_montage').eq('id', input.takeOf).maybeSingle();
+    const { data: m } = await supabase.from('studio_clips').select('id, kind, is_montage').eq('id', input.takeOf).maybeSingle();
     if (!m?.is_montage) throw new Error('No encuentro ese proyecto');
     takeOf = m.id;
+    takeKind = m.kind === 'broll' ? 'broll' : 'talking';
   }
 
   // Grabación de una idea: tiene que ser suya (RLS) y siempre es un vídeo hablando.
@@ -33,7 +35,7 @@ export async function registerClip(input: { path: string; fileName: string; kind
     .from('studio_clips')
     .insert({
       user_id: userId,
-      kind: ideaId || takeOf ? 'talking' : input.kind,
+      kind: takeOf ? takeKind : ideaId ? 'talking' : input.kind,
       take_of: takeOf,
       kind_source: 'user',
       idea_id: ideaId,

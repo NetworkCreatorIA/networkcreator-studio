@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { requireUser } from '@/utils/auth';
 import { createAdminClient } from '@/utils/supabase/admin';
 import { isTranscript } from '@/lib/transcript';
-import { checkOrder, fallbackOrder, takesReady, MAX_TAKES, type TakeInfo, type TakeSlot } from '@/lib/takes';
+import { checkOrder, fallbackOrder, recordingOrder, takesReady, MAX_TAKES, type TakeInfo, type TakeSlot } from '@/lib/takes';
 import { orderTakesAI } from '@/lib/ai/takes';
 
 // Vídeo hablando grabado en varias tomas. El «montaje» es el proyecto: las
@@ -14,8 +14,9 @@ import { orderTakesAI } from '@/lib/ai/takes';
 type Result = { ok: true } | { ok: false; error: string };
 
 /** Crea el proyecto que juntará las tomas. Devuelve su id. */
-export async function createMontage(input: { count: number; ideaId?: string }): Promise<string> {
+export async function createMontage(input: { count: number; ideaId?: string; kind?: 'talking' | 'broll' }): Promise<string> {
   const { supabase, userId } = await requireUser();
+  const kind = input.kind === 'broll' && !input.ideaId ? 'broll' : 'talking';
   const count = Math.floor(Number(input.count));
   if (!(count >= 2 && count <= MAX_TAKES)) throw new Error(`Entre 2 y ${MAX_TAKES} tomas`);
   let ideaId: string | null = null;
@@ -28,7 +29,7 @@ export async function createMontage(input: { count: number; ideaId?: string }): 
     .from('studio_clips')
     .insert({
       user_id: userId,
-      kind: 'talking',
+      kind,
       kind_source: 'user',
       is_montage: true,
       idea_id: ideaId,
@@ -82,7 +83,7 @@ export async function orderTakes(montageId: string): Promise<Result> {
   const { supabase, userId } = await requireUser();
   const admin = createAdminClient();
   const [{ data: montage }, { data: takes }] = await Promise.all([
-    supabase.from('studio_clips').select('id, takes_expected, is_montage').eq('id', montageId).maybeSingle(),
+    supabase.from('studio_clips').select('id, kind, takes_expected, is_montage').eq('id', montageId).maybeSingle(),
     supabase.from('studio_clips').select('id, file_name, recorded_at, created_at, duration_s, status, transcript').eq('take_of', montageId).limit(MAX_TAKES),
   ]);
   if (!montage?.is_montage) return { ok: false, error: 'No encuentro ese proyecto' };
@@ -105,7 +106,9 @@ export async function orderTakes(montageId: string): Promise<Result> {
     return { ok: false, error: 'No hemos podido leer ninguna toma.' };
   }
   let order: TakeSlot[];
-  try {
+  // Clips de fondo: no hay nada que ordenar por sentido (cada vídeo las mezcla a su manera).
+  if (montage.kind === 'broll') order = recordingOrder(usable).map((t) => ({ id: t.id, skip: false }));
+  else try {
     order = usable.length === 1 ? [{ id: usable[0].id, skip: false }] : await orderTakesAI(usable);
   } catch (e) {
     console.error('orderTakes', e);

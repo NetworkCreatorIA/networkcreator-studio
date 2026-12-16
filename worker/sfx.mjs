@@ -173,7 +173,7 @@ export function planSfx({ kind, layout = null, text = '', spoken = [], jumps = [
     if (!opts.length) continue;
     const cat = opts[Math.floor(r() * opts.length) % opts.length];
     lastMotion = cat;
-    ev.push({ cat, at: Math.max(0, t - 0.03), pri: 0, why: 'salto de zoom' });
+    ev.push({ cat, at: Math.max(0, t - 0.03), pri: 0, why: kind === 'broll' ? 'cambio de plano' : 'salto de zoom' });
   }
 
   // Primero lo importante; lo genérico solo si cabe. Como mucho 3 por lo que se dice.

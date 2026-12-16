@@ -20,7 +20,7 @@ import { planSfx, sfxFiles } from './sfx.mjs';
 import { createMusicPicker, musicStartFor } from './music.mjs';
 import { planCuts, remapWords, mapTime, totalLength } from '../lib/cuts.ts';
 import { trimWindow, mergeWords } from '../lib/takes.ts';
-import { assembleTakes } from './takes.mjs';
+import { assembleTakes, middleWindow, planCutList, buildSequence } from './takes.mjs';
 
 const BUCKET = 'studio-clips';
 const MAX_ATTEMPTS = 3;
@@ -49,10 +49,36 @@ async function facesOf(key, file, durationS, id) {
   }
 }
 
+/** Montaje de una variante a partir de las tomas de fondo de un proyecto. */
+async function brollSequence(clip, h, targetS, dir) {
+  const ids = (Array.isArray(clip.takes_order) ? clip.takes_order : []).filter((s) => s && !s.skip).map((s) => s.id);
+  const { data: takes, error } = await supabase
+    .from('studio_clips')
+    .select('id, storage_path, duration_s, status')
+    .eq('take_of', clip.id)
+    .in('id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000']);
+  if (error) throw error;
+  const ok = (takes ?? []).filter((t) => t.status === 'ready' && Number(t.duration_s) > 0);
+  if (!ok.length) throw new Error('El proyecto no tiene tomas que usar');
+  const plan = planCutList({ takes: ok.map((t) => ({ id: t.id, durationS: Number(t.duration_s) })), h, targetS });
+  const files = new Map();
+  for (const sg of plan.segments) {
+    if (files.has(sg.id)) continue;
+    const t = ok.find((x) => x.id === sg.id);
+    const dl = await supabase.storage.from(BUCKET).download(t.storage_path);
+    if (dl.error) throw dl.error;
+    const file = path.join(dir, `toma-${files.size}${path.extname(t.storage_path)}`);
+    await writeFile(file, Buffer.from(await dl.data.arrayBuffer()));
+    files.set(sg.id, file);
+  }
+  const seq = await buildSequence(plan.segments.map((sg) => ({ ...sg, file: files.get(sg.id) })), plan.transitions, path.join(dir, 'secuencia.mp4'));
+  return { ...plan, ...seq };
+}
+
 async function renderJob({ variant_id }) {
   const { data: variant, error } = await supabase
     .from('studio_variants')
-    .select('id, user_id, params, clip:studio_clips(id, kind, storage_path, times_used, transcript, overlays)')
+    .select('id, user_id, params, clip:studio_clips(id, kind, storage_path, times_used, transcript, overlays, is_montage, takes_order)')
     .eq('id', variant_id)
     .single();
   if (error) throw error;
@@ -62,12 +88,24 @@ async function renderJob({ variant_id }) {
   await supabase.from('studio_variants').update({ status: 'rendering' }).eq('id', variant.id);
   const dir = await mkdtemp(path.join(tmpdir(), 'studio-job-'));
   try {
-    const dl = await supabase.storage.from(BUCKET).download(clip.storage_path);
-    if (dl.error) throw dl.error;
-    const input = path.join(dir, 'in' + path.extname(clip.storage_path));
-    await writeFile(input, Buffer.from(await dl.data.arrayBuffer()));
-
     const p = variant.params ?? {};
+    // Clips de fondo mezclados: cada variante es un montaje distinto de las tomas
+    // (una sola toma, o varias en otro orden con cortes y alguna transición).
+    let input;
+    let cuts = [];
+    let mixed = null;
+    if (clip.is_montage && clip.kind === 'broll') {
+      const target = p.phrase ? Math.max(5, readingSeconds(p.phrase) * 0.9) : 8;
+      mixed = await brollSequence(clip, hashOf(variant.id) >>> 3, target, dir);
+      input = mixed.output;
+      cuts = mixed.cuts;
+    } else {
+      const dl = await supabase.storage.from(BUCKET).download(clip.storage_path);
+      if (dl.error) throw dl.error;
+      input = path.join(dir, 'in' + path.extname(clip.storage_path));
+      await writeFile(input, Buffer.from(await dl.data.arrayBuffer()));
+    }
+
     const music = clip.kind === 'broll' || p.music ? await pickMusic(p.music || 'energetica') : null;
     const output = path.join(dir, 'out.mp4');
 
@@ -93,8 +131,9 @@ async function renderJob({ variant_id }) {
         if (!position && band) position = 'centro';
         if (!position) {
           try {
-            const zones = await clipZones(clip.storage_path, input, durationS);
-            const face = await facesOf(clip.storage_path, input, durationS, variant.id);
+            const key = mixed ? `${clip.storage_path}#${variant.id}` : clip.storage_path;
+            const zones = await clipZones(key, input, durationS);
+            const face = await facesOf(key, input, durationS, variant.id);
             position = autoPosition = choosePosition(zones, hashOf(variant.id) >>> 6, { lightInk: look.ink !== INKS.negro, face });
           } catch (e) {
             console.error(`[variante ${variant.id}] posición:`, e?.message ?? e);
@@ -175,13 +214,13 @@ async function renderJob({ variant_id }) {
     if (clip.kind === 'broll' && music) refLufs = await trackLoudness(music);
     if (clip.kind === 'talking') refLufs = voiceLufs ?? Number((await measureLoudness(input).catch(() => null))?.input_i);
     const sfx = (outS) => sfxFiles(
-      planSfx({ kind: clip.kind, layout: textLayout, text: p.phrase || '', spoken, jumps: zoomJumps, durationS: outS, h }),
+      planSfx({ kind: clip.kind, layout: textLayout, text: p.phrase || '', spoken, jumps: mixed ? cuts : zoomJumps, durationS: outS, h }),
       { ref: clip.kind === 'talking' ? 'voz' : 'musica', refLufs, h }
     );
 
     await renderVariant({
       input, output, kind: clip.kind, music, color: p.color, pace: p.pace, textAss, overlays, segments, musicStartS, musicGainDb,
-      zoom, startFrac: look.startFrac, band, maxOutS, sfx,
+      zoom, startFrac: mixed ? 0 : look.startFrac, band, maxOutS, sfx,
     });
 
     const outPath = `${variant.user_id}/out/${variant.id}.mp4`;
@@ -191,7 +230,11 @@ async function renderJob({ variant_id }) {
     if (up.error) throw up.error;
 
     // auto_position: dónde quedó el texto, para que la app lo enseñe al editar.
-    const done = { status: 'ready', output_path: outPath, ...(autoPosition ? { params: { ...p, auto_position: autoPosition } } : {}) };
+    const extra = {
+      ...(autoPosition ? { auto_position: autoPosition } : {}),
+      ...(mixed ? { edit: { mode: mixed.mode, takes: mixed.segments.length, transitions: mixed.transitions.filter((t) => t[0] !== 'cut').map((t) => t[0]) } } : {}),
+    };
+    const done = { status: 'ready', output_path: outPath, ...(Object.keys(extra).length ? { params: { ...p, ...extra } } : {}) };
     await supabase.from('studio_variants').update(done).eq('id', variant.id);
     await supabase.from('studio_clips').update({ times_used: clip.times_used + 1 }).eq('id', clip.id);
   } catch (e) {
@@ -287,11 +330,12 @@ async function transcribeJob({ clip_id }) {
 async function assembleJob({ clip_id }) {
   const { data: m, error } = await supabase
     .from('studio_clips')
-    .select('id, user_id, storage_path, is_montage, takes_order')
+    .select('id, user_id, kind, storage_path, is_montage, takes_order')
     .eq('id', clip_id)
     .single();
   if (error) throw error;
   if (!m.is_montage) throw new Error('No es un vídeo en tomas');
+  const broll = m.kind === 'broll';
   const ids = (Array.isArray(m.takes_order) ? m.takes_order : []).filter((s) => s && !s.skip).map((s) => s.id);
   if (!ids.length) throw new Error('No hay tomas que montar');
   const { data: takes, error: tErr } = await supabase
@@ -312,13 +356,19 @@ async function assembleJob({ clip_id }) {
       const file = path.join(dir, `t${i}${path.extname(t.storage_path)}`);
       await writeFile(file, Buffer.from(await dl.data.arrayBuffer()));
       const meta = await probe(file);
+      // Clips de fondo: el vídeo base es un trozo de cada toma (para la miniatura y
+      // para que la IA vea todas); cada variante se monta luego a su manera.
+      if (broll) {
+        parts.push({ file, words: [], ...middleWindow(meta.durationS) });
+        continue;
+      }
       if (!meta.hasAudio) continue;
       const words = Array.isArray(t.transcript?.words) ? t.transcript.words : [];
       parts.push({ file, words, ...trimWindow(words, meta.durationS) });
     }
     if (!parts.length) throw new Error('Ninguna toma se puede montar');
     const out = path.join(dir, 'montaje.mp4');
-    await assembleTakes(parts, out);
+    await assembleTakes(parts, out, { audio: !broll });
     const meta = await probe(out);
     const up = await supabase.storage
       .from(BUCKET)
@@ -332,7 +382,7 @@ async function assembleJob({ clip_id }) {
     } catch (e) {
       console.error(`[montaje ${m.id}] fotogramas:`, e?.message ?? e);
     }
-    const transcript = { language: takes.find((t) => t.transcript?.language)?.transcript.language ?? null, words: mergeWords(parts) };
+    const transcript = broll ? null : { language: takes.find((t) => t.transcript?.language)?.transcript.language ?? null, words: mergeWords(parts) };
     const { error: uErr } = await supabase
       .from('studio_clips')
       .update({ status: 'ready', duration_s: meta.durationS, width: meta.width, height: meta.height, transcript })

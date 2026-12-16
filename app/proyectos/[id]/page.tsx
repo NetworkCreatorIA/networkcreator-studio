@@ -28,11 +28,14 @@ type Variant = {
   params: {
     phrase?: string | null; keyword?: string | null; color?: string; music?: string | null; pace?: string; subs?: string | null;
     accent?: string; ink?: string; font?: string; layout?: string; position?: string; auto_position?: string; scene?: string;
+    edit?: { mode: 'single' | 'mix'; takes: number; transitions?: string[] };
   } | null;
   status: string;
   output_path: string | null;
   scheduled_for: string | null;
 };
+
+const TRANSITION_NAME: Record<string, string> = { fade: 'fundido', smoothleft: 'deslizar', zoomin: 'zoom', fadewhite: 'destello' };
 
 const STEPS = ['Subido', 'Montando', 'Revisar', 'Programado'] as const;
 
@@ -97,7 +100,9 @@ export default async function ProyectoPage({ params }: { params: { id: string } 
   }
   const look = (v: Variant) => {
     const p = v.params ?? {};
-    return [p.color, p.music ?? 'sin música', p.subs ? `subs ${p.subs}` : p.pace].filter(Boolean).join(' · ');
+    const e = p.edit;
+    const edit = e ? (e.mode === 'single' ? '1 toma' : `${e.takes} tomas${e.transitions?.length ? ` · ${e.transitions.map((t) => TRANSITION_NAME[t] ?? t).join(', ')}` : ''}`) : null;
+    return [edit, p.color, p.music ?? 'sin música', p.subs ? `subs ${p.subs}` : p.pace].filter(Boolean).join(' · ');
   };
 
   const toReview: ReviewVideo[] = variants
@@ -163,7 +168,8 @@ export default async function ProyectoPage({ params }: { params: { id: string } 
         active={stage === 'analyzing' || stage === 'rendering' || stage === 'creating'}
         label={stage === 'analyzing'
           ? clip.is_montage
-            ? clip.status === 'processing' ? 'Juntando las tomas en un solo vídeo… se actualiza solo' : `Escuchando tus ${takeRows.length} tomas para ordenarlas… se actualiza solo`
+            ? clip.status === 'processing' ? 'Juntando las tomas… se actualiza solo'
+              : clip.kind === 'broll' ? `Preparando tus ${takeRows.length} tomas… se actualiza solo` : `Escuchando tus ${takeRows.length} tomas para ordenarlas… se actualiza solo`
             : 'Analizando el clip… se actualiza solo' : `Montando los vídeos (${counts.ready}/${counts.ready + counts.working})… aparecen solos`}
       />
       {pendingGen && <AutoGenerate clips={[{ id: clip.id, name }]} />}
@@ -198,13 +204,15 @@ export default async function ProyectoPage({ params }: { params: { id: string } 
         <p className="card muted" style={{ margin: 0, fontSize: 14 }}>
           {counts.ready > 0
             ? `Volviendo a montar ${counts.working} vídeo${counts.working === 1 ? '' : 's'} con tus cambios. En un par de minutos los tienes aquí.`
+            : stage === 'analyzing' && clip.is_montage && clip.kind === 'broll'
+              ? 'Estoy preparando tus tomas. Luego cada uno de los 10 vídeos las combina distinto: unos con una sola toma y otros mezclando varias con cortes y transiciones.'
             : stage === 'analyzing' && clip.is_montage
               ? 'Estoy escuchando tus tomas para ponerlas en orden y quitar las repetidas. Luego las junto en un solo vídeo y salen tus 10 vídeos.'
               : 'Estamos montando 10 vídeos distintos con este clip. Cuando estén, aquí podrás revisarlos y darles el visto bueno para programarlos.'}
         </p>
       )}
 
-      {takeViews.length > 0 && <TakesEditor key={JSON.stringify(slots)} montageId={clip.id} takes={takeViews} locked={takesLocked} />}
+      {takeViews.length > 0 && <TakesEditor key={JSON.stringify(slots)} montageId={clip.id} takes={takeViews} locked={takesLocked} kind={clip.kind === 'broll' ? 'broll' : 'talking'} />}
 
       {scene && (
         <p className="muted" style={{ margin: 0, fontSize: 13 }}>
