@@ -4,7 +4,7 @@ import { TREND_FORMATS } from '@/lib/ai/phrases';
 import { isProfileComplete, type ContentProfile } from '@/lib/profile';
 import { localDate, suggestStart, DEFAULT_TZ } from '@/lib/schedule';
 import { projectName, projectStage, type VariantCounts } from '@/lib/project';
-import { isAccent, isFont, isInk, isPosition, normalizeLayout, type AccentKey } from '@/lib/look';
+import { FONT_SETS, isAccent, isFont, isInk, isPosition, normalizeLayout, type AccentKey } from '@/lib/look';
 import { isTranscript } from '@/lib/transcript';
 import Nav from '@/app/Nav';
 import AutoRefresh from '@/app/AutoRefresh';
@@ -27,7 +27,7 @@ type Variant = {
   id: string;
   params: {
     phrase?: string | null; keyword?: string | null; color?: string; music?: string | null; pace?: string; subs?: string | null;
-    accent?: string; ink?: string; font?: string; layout?: string; position?: string; auto_position?: string; scene?: string;
+    accent?: string; ink?: string; font?: string; auto_font?: string; layout?: string; position?: string; auto_position?: string; scene?: string;
     edit?: { mode: 'single' | 'mix'; takes: number; transitions?: string[] };
   } | null;
   status: string;
@@ -102,7 +102,8 @@ export default async function ProyectoPage({ params }: { params: { id: string } 
     const p = v.params ?? {};
     const e = p.edit;
     const edit = e ? (e.mode === 'single' ? '1 toma' : `${e.takes} tomas${e.transitions?.length ? ` · ${e.transitions.map((t) => TRANSITION_NAME[t] ?? t).join(', ')}` : ''}`) : null;
-    return [edit, p.color, p.music ?? 'sin música', p.subs ? `subs ${p.subs}` : p.pace].filter(Boolean).join(' · ');
+    const f = isFont(p.font) ? p.font : isFont(p.auto_font) ? p.auto_font : null;
+    return [edit, f ? `letra ${FONT_SETS[f].label.toLowerCase()}` : null, p.color, p.music ?? 'sin música', p.subs ? `subs ${p.subs}` : p.pace].filter(Boolean).join(' · ');
   };
 
   const toReview: ReviewVideo[] = variants
@@ -122,6 +123,7 @@ export default async function ProyectoPage({ params }: { params: { id: string } 
         accent: isAccent(p.accent) ? p.accent : (p.subs && SUB_ACCENT[p.subs]) || 'amarillo',
         ink: isInk(p.ink) ? p.ink : 'blanco',
         font: isFont(p.font) ? p.font : null,
+        autoFont: isFont(p.auto_font) ? p.auto_font : null,
       };
     });
   // Un trozo de lo que dice (vídeos hablando) para enseñar los subtítulos en la vista previa.

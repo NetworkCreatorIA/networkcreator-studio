@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { editVariant } from '../actions';
 import TextPreview, { FONT_SAMPLE } from './TextPreview';
 import {
-  ACCENT_HEX, ACCENT_KEYS, FONT_KEYS, INK_HEX, INK_KEYS, MAX_PHRASE, POSITION_KEYS, resolveLayout,
+  ACCENT_HEX, ACCENT_KEYS, FONT_KEYS, FONT_SETS, INK_HEX, INK_KEYS, MAX_PHRASE, POSITION_KEYS, resolveLayout,
   type AccentKey, type FontKey, type InkKey, type LayoutKey, type PositionKey,
 } from '@/lib/look';
 
@@ -21,13 +21,15 @@ export type EditableVideo = {
   accent: AccentKey;
   ink: InkKey;
   font: FontKey | null;
+  /** La letra que eligió el worker (si nadie la eligió). */
+  autoFont?: FontKey | null;
 };
 
 const ACCENT_NAME: Record<AccentKey, string> = {
   amarillo: 'Amarillo', dorado: 'Dorado', arena: 'Arena', blanco: 'Blanco', rosa: 'Rosa', verde: 'Verde', azul: 'Azul', violeta: 'Violeta',
 };
 const INK_NAME: Record<InkKey, string> = { blanco: 'Blanco', crema: 'Crema', negro: 'Negro' };
-const FONT_NAME: Record<FontKey, string> = { gruesa: 'Gruesa', impacto: 'Impacto', limpia: 'Limpia', elegante: 'Elegante' };
+const FONT_NAME = Object.fromEntries(FONT_KEYS.map((k) => [k, FONT_SETS[k].label])) as Record<FontKey, string>;
 const POS_NAME: Record<PositionKey, string> = { arriba: 'Arriba', centro: 'Centro', abajo: 'Abajo' };
 
 /** Hoja para editar lo básico de un vídeo: su frase y los colores del texto. */
@@ -79,7 +81,7 @@ export default function StyleEditor({
 
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 14, alignItems: 'start' }}>
           <TextPreview clipUrl={clipUrl} kind={kind} text={phrase} keyword={video.keyword} layout={video.layout}
-            position={position === 'auto' ? video.position : position} accent={accent} ink={ink} font={font} subSample={subSample} />
+            position={position === 'auto' ? video.position : position} accent={accent} ink={ink} font={font ?? video.autoFont ?? null} subSample={subSample} />
           <label style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <span className="eyebrow">{kind === 'talking' ? 'Gancho de arriba' : 'Frase del vídeo'}</span>
             <textarea className="input" rows={5} maxLength={MAX_PHRASE} value={phrase} onChange={(e) => setPhrase(e.target.value)}
@@ -89,7 +91,7 @@ export default function StyleEditor({
         </div>
 
         <fieldset style={{ border: 0, margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <legend className="eyebrow" style={{ marginBottom: 10 }}>Letra{font ? ` · ${FONT_NAME[font]}` : ''}</legend>
+          <legend className="eyebrow" style={{ marginBottom: 10 }}>Letra{font ? ` · ${FONT_NAME[font]}` : video.autoFont ? ` · ${FONT_NAME[video.autoFont]} (la del vídeo)` : ''}</legend>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8 }}>
             {FONT_KEYS.map((f) => (
               <button key={f} type="button" className="chip" aria-pressed={f === font} onClick={() => setFont(f)}

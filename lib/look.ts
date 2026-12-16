@@ -22,14 +22,12 @@ export const INK_HEX = { blanco: '#FFFFFF', crema: '#F6EEDC', negro: '#111111' }
 export type InkKey = keyof typeof INK_HEX;
 export const INK_KEYS = Object.keys(INK_HEX) as InkKey[];
 
-/** Letra de los titulares (worker/style.mjs DISPLAY_FONTS). k: ver allí. */
-export const FONT_K = { gruesa: 1, impacto: 1.25, limpia: 0.88, elegante: 1 } as const;
-export type FontKey = keyof typeof FONT_K;
-export const FONT_KEYS = Object.keys(FONT_K) as FontKey[];
+/** Juegos de letra (los comparte el worker): lib/fonts.ts. */
+export { FONT_SETS, FONT_KEYS, isFont, fontSet, upper, cssSize, type FontKey, type FontSet, type Face } from './fonts.ts';
+import { isFont, fontSet, type FontKey } from './fonts.ts';
 export const POSITION_KEYS = ['arriba', 'centro', 'abajo'] as const;
 export type PositionKey = (typeof POSITION_KEYS)[number];
 
-export const isFont = (x: unknown): x is FontKey => typeof x === 'string' && Object.hasOwn(FONT_K, x);
 export const isPosition = (x: unknown): x is PositionKey => typeof x === 'string' && (POSITION_KEYS as readonly string[]).includes(x);
 
 export const isAccent = (x: unknown): x is AccentKey => typeof x === 'string' && Object.hasOwn(ACCENT_HEX, x);
@@ -85,8 +83,8 @@ export const HOOK_TOP = 230;
 
 /** Maquetación final según la letra (igual que worker/style.mjs resolveLayout). */
 export function resolveLayout(layout: LayoutKey | 'caja', font?: FontKey | null): LayoutKey {
-  if (font === 'elegante') return 'serif';
+  if (isFont(font) && fontSet(font).serifOnly) return 'serif';
   const l = normalizeLayout(layout);
-  if (font && l === 'serif') return 'titular';
+  if (isFont(font) && l === 'serif') return 'titular';
   return l;
 }

@@ -13,6 +13,7 @@
 
 import { OUT_W, OUT_H } from './render.mjs';
 import { SUB_STYLES } from './subtitles.mjs';
+import { FONT_SETS, FONT_KEYS, autoFont, fontSet, isFont, upper } from '../lib/fonts.ts';
 import {
   LAYOUT_KEYS, normalizeLayout, effectiveLayout, readingSeconds, layoutText, keywordIndex, pickKeyword, wrapWords, bigSize, noShout, BAND_H, SUB_Y, SUB_Y_BAND, SUB_SIZE,
 } from '../lib/textlayout.ts';
@@ -39,31 +40,19 @@ export const POSITIONS = ['centro', 'arriba', 'abajo'];
 
 // Familias + peso (libass elige el fichero por peso; así no depende de cómo
 // se llame cada versión: "Inter SemiBold" / "Inter Semi Bold").
+// Los juegos de letra (lo que rota entre vídeos) están en lib/fonts.ts.
 export const FONT_SMALL = { family: 'Inter', weight: 600 };
 export const FONT_BIG = { family: 'Montserrat', weight: 800 };
-// Serif fina tipo "Edits": la frase entera, y la palabra clave en cursiva y en color.
 export const FONT_SERIF = { family: 'Instrument Serif', weight: 400 };
+export { FONT_SETS, FONT_KEYS, autoFont };
+/** Compatibilidad: letra → { family, weight, k } de la palabra grande. */
+export const DISPLAY_FONTS = Object.fromEntries(FONT_KEYS.map((key) => [key, { family: FONT_SETS[key].big.family, weight: FONT_SETS[key].big.weight, k: FONT_SETS[key].big.k }]));
 
-/**
- * Letra de los titulares y la palabra grande que puede elegir el usuario.
- * k: libass mide el tamaño por la altura total de la fuente (ascendente +
- * descendente de Windows); Anton la tiene muy alta y saldría pequeña, así que
- * se compensa para que el ojo de la letra quede como en Montserrat.
- * "elegante" no es una fuente aparte: es la maquetación serif.
- */
-export const DISPLAY_FONTS = {
-  gruesa: { family: 'Montserrat', weight: 800, k: 1 },
-  impacto: { family: 'Anton', weight: 400, k: 1.25 },
-  limpia: { family: 'Inter', weight: 800, k: 0.88 },
-  elegante: { family: 'Montserrat', weight: 800, k: 1 },
-};
-const fontOf = (key) => (Object.hasOwn(DISPLAY_FONTS, key) ? DISPLAY_FONTS[key] : DISPLAY_FONTS.gruesa);
-
-/** Maquetación final según la letra elegida: elegante = serif; el resto, nunca serif. */
+/** Maquetación final según la letra elegida: las serif fuerzan serif; el resto, nunca serif. */
 export function resolveLayout(layout, font) {
-  if (font === 'elegante') return 'serif';
+  if (isFont(font) && fontSet(font).serifOnly) return 'serif';
   layout = normalizeLayout(layout); // la "caja" retirada pasa a la franja
-  if (Object.hasOwn(DISPLAY_FONTS, font) && layout === 'serif') return 'titular';
+  if (isFont(font) && layout === 'serif') return 'titular';
   return layout;
 }
 
@@ -113,21 +102,28 @@ function header(styles) {
  */
 export function stylesFor(ink = INKS.blanco, font = 'gruesa') {
   const c = assColor(ink);
-  const F = fontOf(font);
+  const set = fontSet(font);
+  const F = set.big;
   const dark = ink.toUpperCase() === INKS.negro;
   const halo = dark ? '&H50FFFFFF' : '&HA0000000';
   const shadow = dark ? '&HD0FFFFFF' : '&H8C000000';
+  // La letra pequeña, la de enlace y la serif se igualan con la escala del estilo
+  // (los \fs de cada línea no cambian); la grande, con k en su \fs.
+  const sc = (f) => `${Math.round(f.k * 100)},${Math.round(f.k * 100)}`;
+  const S = set.small;
+  const L = set.link;
+  const R = set.serif;
   return [
     // Texto pequeño: halo suave (borde difuminado) y sombra.
-    `Style: Small,${FONT_SMALL.family},60,${c},${c},${halo},${shadow},${FONT_SMALL.weight},0,0,0,100,100,0,0,1,${dark ? 3 : 2},2,5,0,0,0,1`,
+    `Style: Small,${S.family},60,${c},${c},${halo},${shadow},${S.weight},${S.italic ? 1 : 0},0,0,${sc(S)},0,0,1,${dark ? 3 : 2},2,5,0,0,0,1`,
     // Palabra grande / titular.
-    `Style: Big,${F.family},140,${c},${c},${halo},${shadow},${F.weight},0,0,0,100,100,0,0,1,${dark ? 3 : 2},3,5,0,0,0,1`,
+    `Style: Big,${F.family},140,${c},${c},${halo},${shadow},${F.weight},${F.italic ? 1 : 0},0,0,100,100,0,0,1,${dark ? 3 : 2},3,5,0,0,0,1`,
     // Serif: sombra suave, sin contorno duro.
-    `Style: Serif,${FONT_SERIF.family},120,${c},${c},${dark ? '&H60FFFFFF' : '&HB4000000'},${shadow},${FONT_SERIF.weight},0,0,0,100,100,0,0,1,${dark ? 2.5 : 1.5},2,5,0,0,0,1`,
-    // Palabra de enlace del formato A: Inter fina en cursiva.
-    `Style: Link,${FONT_SMALL.family},60,${c},${c},${halo},${shadow},400,1,0,0,100,100,0,0,1,${dark ? 3 : 2},2,5,0,0,0,1`,
+    `Style: Serif,${R.family},120,${c},${c},${dark ? '&H60FFFFFF' : '&HB4000000'},${shadow},${R.weight},0,0,0,${sc(R)},0,0,1,${dark ? 2.5 : 1.5},2,5,0,0,0,1`,
+    // Palabra de enlace del formato A: fina en cursiva.
+    `Style: Link,${L.family},60,${c},${c},${halo},${shadow},${L.weight},${L.italic ? 1 : 0},0,0,${sc(L)},0,0,1,${dark ? 3 : 2},2,5,0,0,0,1`,
     // Título de la franja negra (formato B): siempre claro, el fondo es negro.
-    `Style: Band,${FONT_SMALL.family},50,${dark ? assColor(INKS.blanco) : c},${dark ? assColor(INKS.blanco) : c},&HFF000000,&HFF000000,${FONT_SMALL.weight},0,0,0,100,100,0,0,1,0,0,5,0,0,0,1`,
+    `Style: Band,${S.family},50,${dark ? assColor(INKS.blanco) : c},${dark ? assColor(INKS.blanco) : c},&HFF000000,&HFF000000,${S.weight},0,0,0,${sc(S)},0,0,1,0,0,5,0,0,0,1`,
   ];
 }
 
@@ -182,13 +178,19 @@ export function textEvents({ text, keyword, accent = ACCENTS.amarillo, ink = INK
   if (!LAYOUTS.includes(layout) && layout !== 'caja') throw new Error(`maquetación inválida: ${layout}`);
   const lay = normalizeLayout(layout);
   const lines = layoutText({ text, keyword, layout: lay, anchorY, top, scale });
-  const fk = fontOf(font).k;
+  const set = fontSet(font);
+  const fk = set.big.k;
   const c = assColor(accent);
+  const up = (t) => upper(t, set.allCaps);
+  const sk = set.serifKey;
+  const keyOn = `\\i${sk.italic ? 1 : 0}${sk.weight !== set.serif.weight ? `\\b${sk.weight}` : ''}`;
+  const keyOff = `\\i0${sk.weight !== set.serif.weight ? `\\b${set.serif.weight}` : ''}`;
   const base = assColor(ink.toUpperCase() === INKS.negro && lay === 'franja' ? INKS.blanco : ink);
   const typing = lay === 'palabra';
   const ev = [];
   let delay = 0;
   lines.forEach((l, li) => {
+    l = { ...l, parts: l.parts.map((p) => ({ ...p, text: up(p.text) })) };
     const text = l.parts.map((p) => p.text).join(' ');
     if (l.kind === 'list') {
       // Fija desde el primer fotograma; la última línea (la que remata) en el acento, sin brillo.
@@ -204,17 +206,17 @@ export function textEvents({ text, keyword, accent = ACCENTS.amarillo, ink = INK
     }
     if (l.kind === 'serif') {
       const d = li * 120;
-      const parts = l.parts.map((p) => (p.key ? `{\\i1\\1c${c}}${p.text}{\\i0\\1c${base}}` : p.text));
+      const parts = l.parts.map((p) => (p.key ? `{${keyOn}\\1c${c}}${p.text}{${keyOff}\\1c${base}}` : p.text));
       ev.push(
         `Dialogue: 1,${assTime(start)},${assTime(end)},Serif,,0,0,0,,` +
-          `{\\an5\\fs${l.size}\\move(${CX},${l.y + 12},${CX},${l.y},${d},${d + 320})` +
+          `{\\an5${keyOff}\\fs${l.size}\\move(${CX},${l.y + 12},${CX},${l.y},${d},${d + 320})` +
           `\\alpha&HFF&\\t(${d},${d + 320},\\alpha&H00&)\\blur5\\t(${d},${d + 320},\\blur1.5)}${parts.join(' ')}`
       );
       return;
     }
     if (l.kind === 'big') {
       const d = typing ? l.word * 0.11 : delay + 0.05;
-      ev.push(...bigWord({ start, end, y: l.y, text, size: Math.round(l.size * fk), accent, delay: d }));
+      ev.push(...bigWord({ start, end, y: l.y, text: upper(text, set.caps), size: Math.round(l.size * fk), accent, delay: d }));
       delay += 0.2;
       return;
     }
@@ -304,20 +306,38 @@ export function talkingAss({ chunks, accent = ACCENTS.amarillo, ink = INKS.blanc
         .filter((c) => c.end - c.start >= 0.25);
     }
   }
+  const set = fontSet(font);
   const keys = planKeywords(chunks);
   chunks.forEach((c, ci) => {
     if (!(c.end > c.start)) return;
-    const words = c.words.map((w) => clean(w.text).toLocaleLowerCase('es')).filter(Boolean);
+    const ws = c.words.map((w) => ({ ...w, text: clean(w.text).toLocaleLowerCase('es') })).filter((w) => w.text);
+    const words = ws.map((w) => w.text);
     if (!words.length) return;
     const k = keys[ci];
+    if (set.perWord) {
+      // Estilo «palabra a palabra»: una palabra cada vez, a la altura del pecho;
+      // la clave en el acento. Cada una se queda hasta que entra la siguiente.
+      ws.forEach((w, i) => {
+        const a = Math.max(c.start, Number.isFinite(w.start) ? w.start : c.start);
+        const b = i < ws.length - 1 && Number.isFinite(ws[i + 1].start) ? Math.min(c.end, ws[i + 1].start) : c.end;
+        if (!(b - a >= 0.06)) return;
+        const size = Math.min(100, bigSize(w.text, 100, 70));
+        const col = i === k ? `\\1c${assColor(accent)}` : '';
+        events.push(
+          `Dialogue: 1,${assTime(a)},${assTime(b)},Small,,0,0,0,,` +
+            `{\\an5\\pos(${CX},${subY})\\fs${size}${col}\\fscx${Math.round(set.small.k * 108)}\\fscy${Math.round(set.small.k * 108)}\\t(0,140,\\fscx${Math.round(set.small.k * 100)}\\fscy${Math.round(set.small.k * 100)})\\blur3\\t(0,140,\\blur1.5)}${w.text}`
+        );
+      });
+      return;
+    }
     const small = k >= 0 ? words.filter((_, i) => i !== k) : words;
     if (small.length) {
-      events.push(smallLine({ start: c.start, end: c.end, y: subY, text: small.join(' '), size: SUB_SIZE }));
+      events.push(smallLine({ start: c.start, end: c.end, y: subY, text: upper(small.join(' '), set.allCaps), size: SUB_SIZE }));
     }
     if (k >= 0) {
       const size = bigSize(words[k], 150, 96);
       const y = small.length ? subY + SUB_SIZE / 2 + 8 + size / 2 : subY + size / 4;
-      events.push(...bigWord({ start: c.start, end: c.end, y: Math.round(y), text: words[k], size: Math.round(size * fontOf(font).k), accent, delay: small.length ? 0.06 : 0 }));
+      events.push(...bigWord({ start: c.start, end: c.end, y: Math.round(y), text: upper(words[k], set.caps), size: Math.round(size * set.big.k), accent, delay: small.length ? 0.06 : 0 }));
     }
   });
   return header(stylesFor(ink, font)).concat(events).join('\n') + '\n';
@@ -370,11 +390,14 @@ export function lookFor(variantId, p, kind) {
     Object.hasOwn(ACCENTS, p.accent) ? p.accent
     : kind === 'talking' && p.subs in SUB_STYLES ? SUB_STYLES[p.subs]
     : ['amarillo', 'dorado', 'amarillo', 'arena'][h % 4];
+  const layout = resolveLayout(oneOf(LAYOUTS, p.layout === 'caja' ? 'franja' : p.layout, h >>> 3), p.font);
   return {
     accent: ACCENTS[accentKey],
     ink: Object.hasOwn(INKS, p.ink) ? INKS[p.ink] : INKS.blanco,
-    font: Object.hasOwn(DISPLAY_FONTS, p.font) ? p.font : 'gruesa',
-    layout: resolveLayout(oneOf(LAYOUTS, p.layout === 'caja' ? 'franja' : p.layout, h >>> 3), p.font),
+    layout,
+    // Sin letra elegida: rota entre los estilos de la guía (lib/fonts.ts autoFont).
+    font: isFont(p.font) ? p.font : autoFont({ h: h >>> 15, kind, layout, words: String(p.phrase ?? '').split(/\s+/).filter(Boolean).length }),
+    autoFont: !isFont(p.font),
     // Sin posición elegida a mano: la decide el worker mirando el clip (placement.mjs).
     position: POSITIONS.includes(p.position) ? p.position : null,
     motion: oneOf(MOTIONS, p.motion, h >>> 9),

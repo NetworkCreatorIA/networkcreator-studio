@@ -71,6 +71,16 @@ fieldset { min-width: 0; }
 
 /* Fuentes de los vídeos (las mismas que usa el worker), para la vista previa. */
 @font-face { font-family: 'NC Montserrat'; src: url('/fonts/Montserrat-ExtraBold.ttf') format('truetype'); font-weight: 800; font-display: swap; }
+@font-face { font-family: 'NC Montserrat'; src: url('/fonts/Montserrat-Black.ttf') format('truetype'); font-weight: 900; font-display: swap; }
+@font-face { font-family: 'NC Inter'; src: url('/fonts/Inter-SemiBold.ttf') format('truetype'); font-weight: 600; font-display: swap; }
+@font-face { font-family: 'NC Inter'; src: url('/fonts/Inter-LightItalic.ttf') format('truetype'); font-weight: 300 400; font-style: italic; font-display: swap; }
+@font-face { font-family: 'NC Inter Display'; src: url('/fonts/InterDisplay-Bold.ttf') format('truetype'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'NC Poppins'; src: url('/fonts/Poppins-SemiBold.ttf') format('truetype'); font-weight: 600; font-display: swap; }
+@font-face { font-family: 'NC Poppins'; src: url('/fonts/Poppins-Bold.ttf') format('truetype'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'NC Instrument Sans'; src: url('/fonts/InstrumentSans-SemiBold.ttf') format('truetype'); font-weight: 600; font-display: swap; }
+@font-face { font-family: 'NC Bebas'; src: url('/fonts/BebasNeue-Regular.ttf') format('truetype'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'NC Playfair'; src: url('/fonts/PlayfairDisplay-Medium.ttf') format('truetype'); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: 'NC Playfair'; src: url('/fonts/PlayfairDisplay-BoldItalic.ttf') format('truetype'); font-weight: 700; font-style: italic; font-display: swap; }
 @font-face { font-family: 'NC Anton'; src: url('/fonts/Anton-Regular.ttf') format('truetype'); font-weight: 400; font-display: swap; }
 @font-face { font-family: 'NC Inter'; src: url('/fonts/Inter-ExtraBold.otf') format('opentype'); font-weight: 800; font-display: swap; }
 @font-face { font-family: 'NC Serif'; src: url('/fonts/InstrumentSerif-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }

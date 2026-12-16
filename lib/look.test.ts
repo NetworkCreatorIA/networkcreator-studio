@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ACCENT_HEX, FONT_K, INK_HEX, resolveLayout, cleanPhrase, parseStyle, layoutText, phraseWords, wrapWords, type LayoutKey } from './look.ts';
+import { ACCENT_HEX, FONT_SETS, INK_HEX, resolveLayout, cleanPhrase, parseStyle, layoutText, phraseWords, wrapWords, type LayoutKey } from './look.ts';
 import { effectiveLayout, readingSeconds } from './textlayout.ts';
 
 const workerPath = '../worker/style.mjs';
@@ -9,8 +9,8 @@ test('los colores de la app son los mismos que pinta el worker', async () => {
   const w = await import(workerPath);
   assert.deepEqual(w.ACCENTS, ACCENT_HEX);
   assert.deepEqual(w.INKS, INK_HEX);
-  assert.deepEqual(Object.fromEntries(Object.entries(w.DISPLAY_FONTS).map(([k, v]) => [k, (v as { k: number }).k])), FONT_K);
-  for (const l of ['bloque', 'serif', 'caja', 'franja'] as const) for (const f of [undefined, 'gruesa', 'impacto', 'elegante'] as const) {
+  assert.deepEqual(Object.fromEntries(Object.entries(w.DISPLAY_FONTS).map(([k, v]) => [k, (v as { k: number }).k])), Object.fromEntries(Object.entries(FONT_SETS).map(([k, v]) => [k, v.big.k])));
+  for (const l of ['bloque', 'serif', 'caja', 'franja'] as const) for (const f of [undefined, 'gruesa', 'impacto', 'elegante', 'editorial', 'negra', 'cartel'] as const) {
     assert.equal(resolveLayout(l, f), w.resolveLayout(l, f));
   }
 });

@@ -49,12 +49,13 @@ COPY --from=whisper /ggml-model.bin /models/ggml-model.bin
 WORKDIR /app
 # lib/*.ts se cargan tal cual (Node 22 quita los tipos); necesitan "type": "module".
 RUN echo '{"type":"module","private":true}' > /app/package.json
-COPY lib/transcript.ts lib/overlays.ts lib/cuts.ts lib/textlayout.ts lib/takes.ts ./lib/
+COPY lib/transcript.ts lib/overlays.ts lib/cuts.ts lib/textlayout.ts lib/takes.ts lib/fonts.ts ./lib/
 COPY --from=deps /app/worker/node_modules ./worker/node_modules
 COPY worker/package.json worker/index.mjs worker/render.mjs worker/classify.mjs worker/subtitles.mjs worker/music.mjs worker/style.mjs worker/placement.mjs worker/faces.mjs worker/sfx.mjs worker/takes.mjs ./worker/
 COPY worker/models ./worker/models
-# Fuentes de la marca (OFL): Montserrat ExtraBold, Instrument Serif, Anton e
-# Inter ExtraBold (para la letra «limpia»). Inter SemiBold viene de fonts-inter.
+# Fuentes de la marca (OFL, lib/fonts.ts): Montserrat ExtraBold y Black, Instrument
+# Serif y Sans, Anton, Bebas Neue, Poppins, Playfair e Inter ExtraBold. Inter e Inter
+# Display vienen de fonts-inter.
 COPY worker/fonts ./worker/fonts
 # Efectos de sonido: CC0 (worker/sfx) y Pixabay. Los de Pixabay, SOLO dentro del
 # render, en el servidor: no se suben a ningún bucket ni se enseñan en la app.
@@ -73,6 +74,14 @@ RUN node -e "await import('/app/worker/style.mjs'); await import('/app/worker/cl
  && fc-match --format='%{family[0]} %{weight}' 'Montserrat:weight=205' | grep -q '^Montserrat 205' \
  && fc-match --format='%{family[0]}' 'Instrument Serif' | grep -q '^Instrument Serif' \
  && fc-match --format='%{family[0]}' 'Anton' | grep -q '^Anton' \
+ && fc-match --format='%{family[0]} %{weight}' 'Montserrat:weight=210' | grep -q '^Montserrat 210' \
+ && fc-match --format='%{family[0]} %{weight}' 'Poppins:weight=200' | grep -q '^Poppins 200' \
+ && fc-match --format='%{family[0]} %{weight}' 'Poppins:weight=180' | grep -q '^Poppins 180' \
+ && fc-match --format='%{family[0]} %{weight}' 'Inter Display:weight=200' | grep -q '^Inter Display 200' \
+ && fc-match --format='%{family[0]}' 'Instrument Sans:weight=180' | grep -q '^Instrument Sans' \
+ && fc-match --format='%{family[0]}' 'Bebas Neue' | grep -q '^Bebas Neue' \
+ && fc-match --format='%{family[0]} %{weight}' 'Playfair Display:weight=100' | grep -q '^Playfair Display 100' \
+ && fc-match --format='%{family[0]} %{slant}' 'Playfair Display:weight=200:italic' | grep -q '^Playfair Display 100' \
  && fc-match --format='%{family[0]} %{weight}' 'Inter:weight=205' | grep -q '^Inter 205' \
  && fc-match --format='%{family[0]} %{slant}' 'Inter:italic' | grep -q '^Inter 100' \
  && ffmpeg -hide_banner -filters | grep -q ' ass ' \

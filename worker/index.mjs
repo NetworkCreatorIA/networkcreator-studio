@@ -232,6 +232,7 @@ async function renderJob({ variant_id }) {
     // auto_position: dónde quedó el texto, para que la app lo enseñe al editar.
     const extra = {
       ...(autoPosition ? { auto_position: autoPosition } : {}),
+      ...(look.autoFont ? { auto_font: look.font } : {}),
       ...(mixed ? { edit: { mode: mixed.mode, takes: mixed.segments.length, transitions: mixed.transitions.filter((t) => t[0] !== 'cut').map((t) => t[0]) } } : {}),
     };
     const done = { status: 'ready', output_path: outPath, ...(Object.keys(extra).length ? { params: { ...p, ...extra } } : {}) };
