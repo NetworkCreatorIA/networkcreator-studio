@@ -30,7 +30,8 @@ export function analysisSeconds(kind: ProgressInput['kind'], durationS: number |
 /** Segundos por vídeo montado (2 a la vez). */
 export function renderSeconds(kind: ProgressInput['kind'], durationS: number | null) {
   const d = durationS ?? 20;
-  return kind === 'talking' ? Math.max(10, d * 0.6) : 9;
+  // Medido en Railway (dic. 2026): hablado de 22 s ≈ 36 s por vídeo; de fondo ≈ 10 s.
+  return kind === 'talking' ? Math.max(15, d * 1.6) : 10;
 }
 const WRITE_S = 35;
 
