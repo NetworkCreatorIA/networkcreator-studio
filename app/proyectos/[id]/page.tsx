@@ -4,7 +4,7 @@ import { TREND_FORMATS } from '@/lib/ai/phrases';
 import { isProfileComplete, type ContentProfile } from '@/lib/profile';
 import { localDate, suggestStart, DEFAULT_TZ } from '@/lib/schedule';
 import { projectName, projectStage, type VariantCounts } from '@/lib/project';
-import { isAccent, isFont, isInk, isPosition, LAYOUT_KEYS, type AccentKey, type LayoutKey } from '@/lib/look';
+import { isAccent, isFont, isInk, isPosition, normalizeLayout, type AccentKey } from '@/lib/look';
 import { isTranscript } from '@/lib/transcript';
 import Nav from '@/app/Nav';
 import AutoRefresh from '@/app/AutoRefresh';
@@ -95,7 +95,7 @@ export default async function ProyectoPage({ params }: { params: { id: string } 
         phrase: p.phrase ?? null,
         keyword: p.keyword ?? null,
         look: look(v),
-        layout: (LAYOUT_KEYS as readonly string[]).includes(p.layout ?? '') ? (p.layout as LayoutKey) : 'bloque',
+        layout: normalizeLayout(p.layout),
         // Elegida a mano, o la que escogió el worker mirando el clip.
         position: isPosition(p.position) ? p.position : isPosition(p.auto_position) ? p.auto_position : 'centro',
         positionAuto: !isPosition(p.position),

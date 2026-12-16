@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { editVariant } from '../actions';
 import TextPreview, { FONT_SAMPLE } from './TextPreview';
 import {
-  ACCENT_HEX, ACCENT_KEYS, FONT_KEYS, INK_HEX, INK_KEYS, MAX_PHRASE, POSITION_KEYS,
+  ACCENT_HEX, ACCENT_KEYS, FONT_KEYS, INK_HEX, INK_KEYS, MAX_PHRASE, POSITION_KEYS, resolveLayout,
   type AccentKey, type FontKey, type InkKey, type LayoutKey, type PositionKey,
 } from '@/lib/look';
 
@@ -84,7 +84,7 @@ export default function StyleEditor({
             <span className="eyebrow">{kind === 'talking' ? 'Gancho de arriba' : 'Frase del vídeo'}</span>
             <textarea className="input" rows={4} maxLength={MAX_PHRASE} value={phrase} onChange={(e) => setPhrase(e.target.value)}
               style={{ padding: 12, resize: 'vertical', lineHeight: 1.35 }} />
-            <span className="muted" style={{ fontSize: 12 }}>{phrase.length}/{MAX_PHRASE}. La palabra más fuerte sale destacada.</span>
+            <span className="muted" style={{ fontSize: 12 }}>{phrase.length}/{MAX_PHRASE}. Pulsa Intro donde quieras cortar la línea (por el sentido, no a mitad de idea). La palabra más fuerte sale destacada.</span>
           </label>
         </div>
 
@@ -102,7 +102,7 @@ export default function StyleEditor({
           </div>
         </fieldset>
 
-        {kind === 'broll' && (
+        {kind === 'broll' && resolveLayout(video.layout, font) !== 'franja' && (
           <fieldset style={{ border: 0, margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
             <legend className="eyebrow" style={{ marginBottom: 10 }}>Posición del texto</legend>
             <div style={{ display: 'flex', gap: 8 }}>

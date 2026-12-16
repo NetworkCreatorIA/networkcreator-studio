@@ -13,6 +13,12 @@
 
 import { OUT_W, OUT_H } from './render.mjs';
 import { SUB_STYLES } from './subtitles.mjs';
+import {
+  LAYOUT_KEYS, normalizeLayout, layoutText, keywordIndex, pickKeyword, wrapWords, bigSize, noShout, BAND_H, SUB_Y, SUB_Y_BAND, SUB_SIZE,
+} from '../lib/textlayout.ts';
+
+// La colocación (líneas, tamaños, alturas) vive en lib/textlayout.ts y la comparte la vista previa.
+export { keywordIndex, pickKeyword, wrapWords, bigSize, BAND_H, SUB_Y };
 
 export const ACCENTS = {
   amarillo: '#FCEB0D',
@@ -27,7 +33,7 @@ export const ACCENTS = {
 /** Color del resto del texto (lo elige el usuario; por defecto blanco). */
 export const INKS = { blanco: '#FFFFFF', crema: '#F6EEDC', negro: '#111111' };
 /** Maquetaciones del texto de un clip de fondo (y del gancho de los vídeos hablando). */
-export const LAYOUTS = ['bloque', 'titular', 'palabra', 'caja', 'serif'];
+export const LAYOUTS = [...LAYOUT_KEYS];
 /** Dónde va el texto en un clip de fondo. */
 export const POSITIONS = ['centro', 'arriba', 'abajo'];
 
@@ -56,6 +62,7 @@ const fontOf = (key) => (Object.hasOwn(DISPLAY_FONTS, key) ? DISPLAY_FONTS[key] 
 /** Maquetación final según la letra elegida: elegante = serif; el resto, nunca serif. */
 export function resolveLayout(layout, font) {
   if (font === 'elegante') return 'serif';
+  layout = normalizeLayout(layout); // la "caja" retirada pasa a la franja
   if (Object.hasOwn(DISPLAY_FONTS, font) && layout === 'serif') return 'titular';
   return layout;
 }
@@ -64,7 +71,6 @@ const INK = '#08081e';
 const CX = OUT_W / 2;
 const SAFE_TOP = 220;
 const SAFE_BOTTOM = OUT_H - 380;
-const MAX_TEXT_W = 900;
 
 export const assColor = (hex) => {
   const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(hex));
@@ -82,75 +88,6 @@ export const assTime = (s) => {
 
 // El texto nunca debe poder meter etiquetas ASS.
 export const clean = (t) => String(t ?? '').replace(/[{}]/g, '').replace(/\\/g, '/').replace(/\s+/g, ' ').trim();
-
-// Palabras en mayúsculas sostenidas → minúsculas (nada de texto gritado).
-const noShout = (t) => t.replace(/\p{Lu}{4,}/gu, (w) => w.toLocaleLowerCase('es'));
-
-const bare = (w) => w.toLocaleLowerCase('es').replace(/[^\p{L}\p{N}]/gu, '');
-
-const STOP = new Set(
-  ('que de la el en y a los las se del por un una con no es lo para como mas más pero sus le ya o este esta ' +
-    'si porque muy sin sobre también me hasta hay donde quien desde todo nos durante todos uno les ni contra ' +
-    'otros ese eso ante ellos e esto mí antes algunos qué unos yo otro otras otra él tanto esa estos mucho ' +
-    'quienes nada muchos cual poco ella estar estas algunas algo nosotros mi mis tú te ti tu tus ellas ' +
-    'cuando entonces también vale bueno pues tengo tiene tienes hacer hace estoy estás está están era eres ' +
-    'puedes puede cosas cosa vamos voy vas ser sido había haber decir dice digo creo sabes')
-    .split(' ')
-);
-
-/** Palabra clave de un texto: la más larga con significado (≥ 4 letras). */
-export function pickKeyword(words) {
-  let best = -1;
-  let bestLen = 3;
-  words.forEach((w, i) => {
-    const b = bare(w);
-    if (STOP.has(b)) return;
-    if (b.length > bestLen) {
-      best = i;
-      bestLen = b.length;
-    }
-  });
-  return best;
-}
-
-/** Índice de la palabra clave indicada (o la elegida a mano si no aparece). */
-export function keywordIndex(words, keyword) {
-  const k = bare(keyword ?? '');
-  if (k) {
-    const i = words.findIndex((w) => bare(w) === k);
-    if (i >= 0) return i;
-    const j = words.findIndex((w) => bare(w).startsWith(k) || (k.length >= 4 && bare(w).includes(k)));
-    if (j >= 0) return j;
-  }
-  return pickKeyword(words);
-}
-
-/** Parte en líneas de ~maxChars sin cortar palabras. */
-export function wrapWords(words, maxChars, maxLines = 4) {
-  const lines = [];
-  let cur = [];
-  for (const w of words) {
-    const len = cur.join(' ').length;
-    if (cur.length && len + 1 + w.length > maxChars) {
-      lines.push(cur);
-      cur = [];
-    }
-    cur.push(w);
-  }
-  if (cur.length) lines.push(cur);
-  if (lines.length > maxLines) {
-    const head = lines.slice(0, maxLines - 1);
-    head.push(lines.slice(maxLines - 1).flat());
-    return head;
-  }
-  return lines;
-}
-
-/** Tamaño de la palabra grande para que no pase de 900 px (Montserrat ExtraBold ≈ 0,7 em por letra). */
-export function bigSize(word, max = 160, min = 96) {
-  const n = Math.max(1, [...String(word)].length);
-  return Math.max(min, Math.min(max, Math.floor(MAX_TEXT_W / (n * 0.68))));
-}
 
 function header(styles) {
   return [
@@ -187,20 +124,22 @@ export function stylesFor(ink = INKS.blanco, font = 'gruesa') {
     `Style: Big,${F.family},140,${c},${c},${halo},${shadow},${F.weight},0,0,0,100,100,0,0,1,${dark ? 3 : 2},3,5,0,0,0,1`,
     // Serif: sombra suave, sin contorno duro.
     `Style: Serif,${FONT_SERIF.family},120,${c},${c},${dark ? '&H60FFFFFF' : '&HB4000000'},${shadow},${FONT_SERIF.weight},0,0,0,100,100,0,0,1,${dark ? 2.5 : 1.5},2,5,0,0,0,1`,
-    // Etiqueta con caja de color (BorderStyle 3: el "borde" es la caja).
-    `Style: Box,${F.family},72,&H00FFFFFF,&H00FFFFFF,&H00FFFFFF,&H64000000,${F.weight},0,0,0,100,100,0,0,3,16,0,5,0,0,0,1`,
+    // Palabra de enlace del formato A: Inter fina en cursiva.
+    `Style: Link,${FONT_SMALL.family},60,${c},${c},${halo},${shadow},400,1,0,0,100,100,0,0,1,${dark ? 3 : 2},2,5,0,0,0,1`,
+    // Título de la franja negra (formato B): siempre claro, el fondo es negro.
+    `Style: Band,${FONT_SMALL.family},50,${dark ? assColor(INKS.blanco) : c},${dark ? assColor(INKS.blanco) : c},&HFF000000,&HFF000000,${FONT_SMALL.weight},0,0,0,100,100,0,0,1,0,0,5,0,0,0,1`,
   ];
 }
 
 const ENTRY_MS = 250;
 
 /** Línea pequeña con entrada suave. */
-function smallLine({ start, end, y, text, size = 60, delay = 0 }) {
+function smallLine({ start, end, y, text, size = 60, delay = 0, style = 'Small' }) {
   const d = Math.round(delay * 1000);
   const tags =
     `\\an5\\fs${size}\\move(${CX},${y + 10},${CX},${y},${d},${d + ENTRY_MS})` +
     `\\alpha&HFF&\\t(${d},${d + ENTRY_MS},\\alpha&H00&)\\blur6\\t(${d},${d + ENTRY_MS},\\blur2)`;
-  return `Dialogue: 1,${assTime(start)},${assTime(end)},Small,,0,0,0,,{${tags}}${text}`;
+  return `Dialogue: 1,${assTime(start)},${assTime(end)},${style},,0,0,0,,{${tags}}${text}`;
 }
 
 /** Palabra grande en el color de acento: capa de brillo + capa principal. */
@@ -223,123 +162,60 @@ function bigWord({ start, end, y, text, size, accent, delay = 0, glow = true }) 
   return out;
 }
 
+/** Línea pequeña escrita palabra a palabra (maquetación "palabra"). */
+function typedLine({ start, end, y, words, size, firstWord, style = 'Small' }) {
+  const parts = words.map((w, j) => {
+    const t0 = Math.round((firstWord + j) * 110);
+    return `{\\alpha&HFF&\\t(${t0},${t0 + 140},\\alpha&H00&)}${w}`;
+  });
+  return `Dialogue: 1,${assTime(start)},${assTime(end)},${style},,0,0,0,,{\\an5\\fs${size}\\move(${CX},${y + 10},${CX},${y},0,${ENTRY_MS})\\blur2}${parts.join(' ')}`;
+}
+
 /**
  * Texto de un clip de fondo, o el gancho de un vídeo hablando.
+ * La colocación sale de lib/textlayout.ts; aquí se le pone letra, color y entrada.
  * Devuelve las líneas Dialogue (sin cabecera).
- *   layout: bloque | titular | palabra | caja
  *   anchor: y del centro del bloque (o, con top=true, y de su borde de arriba)
  */
 export function textEvents({ text, keyword, accent = ACCENTS.amarillo, ink = INKS.blanco, font = 'gruesa', layout = 'bloque', start = 0, end, anchorY, top = false, scale = 1 }) {
-  const words = noShout(clean(text)).split(' ').filter(Boolean);
-  if (!words.length || !(end > start)) return [];
-  if (!LAYOUTS.includes(layout)) throw new Error(`maquetación inválida: ${layout}`);
-  const k = keywordIndex(words, keyword);
+  if (!(end > start)) return [];
+  if (!LAYOUTS.includes(layout) && layout !== 'caja') throw new Error(`maquetación inválida: ${layout}`);
+  const lay = normalizeLayout(layout);
+  const lines = layoutText({ text, keyword, layout: lay, anchorY, top, scale });
   const fk = fontOf(font).k;
+  const c = assColor(accent);
+  const base = assColor(ink.toUpperCase() === INKS.negro && lay === 'franja' ? INKS.blanco : ink);
+  const typing = lay === 'palabra';
   const ev = [];
-  const place = (h) => Math.round(top ? anchorY : anchorY - h / 2);
-
-  if (layout === 'bloque') {
-    // Texto pequeño + la palabra clave enorme debajo de su parte de la frase.
-    const small = Math.round(76 * scale);
-    const big = Math.round(bigSize(k >= 0 ? words[k] : '', 210 * scale, 120 * scale));
-    const before = k >= 0 ? words.slice(0, k) : words;
-    const after = k >= 0 ? words.slice(k + 1) : [];
-    const bl = wrapWords(before, 22, 3);
-    const al = wrapWords(after, 22, 2);
-    const lh = Math.round(small * 1.18);
-    const gap = 8;
-    const h = bl.length * lh + (k >= 0 ? big + gap * 2 : 0) + al.length * lh;
-    let y = place(h);
-    let delay = 0;
-    for (const line of bl) {
-      ev.push(smallLine({ start, end, y: y + lh / 2, text: line.join(' '), size: small, delay }));
-      y += lh;
-      delay += 0.08;
+  let delay = 0;
+  lines.forEach((l, li) => {
+    const text = l.parts.map((p) => p.text).join(' ');
+    if (l.kind === 'band') {
+      // Fija todo el vídeo, desde el primer fotograma (fundido corto).
+      const parts = l.parts.map((p) => (p.key ? `{\\1c${c}}${p.text}{\\1c${base}}` : p.text));
+      ev.push(`Dialogue: 1,${assTime(start)},${assTime(end)},Band,,0,0,0,,{\\an5\\pos(${CX},${l.y})\\fs${l.size}\\fad(300,0)}${parts.join(' ')}`);
+      return;
     }
-    if (k >= 0) {
-      y += gap;
-      ev.push(...bigWord({ start, end, y: y + big / 2, text: words[k], size: Math.round(big * fk), accent, delay: delay + 0.05 }));
-      y += big + gap;
-      delay += 0.2;
-    }
-    for (const line of al) {
-      ev.push(smallLine({ start, end, y: y + lh / 2, text: line.join(' '), size: small, delay }));
-      y += lh;
-      delay += 0.08;
-    }
-    return ev;
-  }
-
-  if (layout === 'titular' || layout === 'palabra') {
-    // Titular grande en blanco con la palabra clave en el acento.
-    // "palabra": las palabras aparecen una a una, como si se escribiera.
-    const size = Math.round(Math.min(124, Math.max(92, 2300 / Math.max(18, words.join(' ').length))) * scale);
-    const lines = wrapWords(words, Math.round(13 / scale), 4);
-    const lh = Math.round(size * 1.1);
-    const h = lines.length * lh;
-    let y = place(h);
-    let idx = 0;
-    const c = assColor(accent);
-    const base = assColor(ink);
-    for (const line of lines) {
-      const parts = line.map((w) => {
-        const i = idx++;
-        const color = i === k ? `\\1c${c}` : `\\1c${base}`;
-        if (layout === 'palabra') {
-          const t0 = Math.round(i * 110);
-          return `{${color}\\alpha&HFF&\\t(${t0},${t0 + 140},\\alpha&H00&)}${w}`;
-        }
-        return `{${color}}${w}`;
-      });
-      const enter =
-        layout === 'palabra'
-          ? ''
-          : `\\alpha&HFF&\\t(0,${ENTRY_MS},\\alpha&H00&)\\blur6\\t(0,${ENTRY_MS},\\blur2)`;
-      const mv = layout === 'palabra' ? `\\pos(${CX},${y + lh / 2})` : `\\move(${CX},${y + lh / 2 + 14},${CX},${y + lh / 2},0,${ENTRY_MS})`;
-      ev.push(
-        `Dialogue: 1,${assTime(start)},${assTime(end)},Big,,0,0,0,,{\\an5${mv}\\fs${Math.round(size * fk)}${enter}}${parts.join(' ')}`
-      );
-      y += lh;
-    }
-    return ev;
-  }
-
-  if (layout === 'serif') {
-    // Frase en serif, la palabra clave en cursiva con el acento. Entran línea a línea.
-    const size = Math.round(Math.min(132, Math.max(100, 2600 / Math.max(18, words.join(' ').length))) * scale);
-    const lines = wrapWords(words, Math.round(17 / scale), 5);
-    const lh = Math.round(size * 0.98);
-    let y = place(lines.length * lh);
-    let idx = 0;
-    const c = assColor(accent);
-    const base = assColor(ink);
-    lines.forEach((line, li) => {
+    if (l.kind === 'serif') {
       const d = li * 120;
-      const parts = line.map((w) => (idx++ === k ? `{\\i1\\1c${c}}${w}{\\i0\\1c${base}}` : w));
+      const parts = l.parts.map((p) => (p.key ? `{\\i1\\1c${c}}${p.text}{\\i0\\1c${base}}` : p.text));
       ev.push(
         `Dialogue: 1,${assTime(start)},${assTime(end)},Serif,,0,0,0,,` +
-          `{\\an5\\fs${size}\\move(${CX},${y + lh / 2 + 12},${CX},${y + lh / 2},${d},${d + 320})` +
+          `{\\an5\\fs${l.size}\\move(${CX},${l.y + 12},${CX},${l.y},${d},${d + 320})` +
           `\\alpha&HFF&\\t(${d},${d + 320},\\alpha&H00&)\\blur5\\t(${d},${d + 320},\\blur1.5)}${parts.join(' ')}`
       );
-      y += lh;
-    });
-    return ev;
-  }
-
-  // caja: etiquetas del color de acento con el texto oscuro, una por línea.
-  const size = Math.round(84 * scale);
-  const lines = wrapWords(words, Math.round(17 / scale), 4);
-  const lh = Math.round(size * fk * 1.6);
-  const h = lines.length * lh;
-  let y = place(h);
-  lines.forEach((line, i) => {
-    const d = i * 90;
-    ev.push(
-      `Dialogue: 1,${assTime(start)},${assTime(end)},Box,,0,0,0,,` +
-        `{\\an5\\fs${Math.round(size * fk)}\\1c${assColor(INK)}\\3c${assColor(accent)}` +
-        `\\move(${CX},${y + lh / 2 + 12},${CX},${y + lh / 2},${d},${d + ENTRY_MS})\\alpha&HFF&\\t(${d},${d + ENTRY_MS},\\alpha&H00&)}${line.join(' ')}`
-    );
-    y += lh;
+      return;
+    }
+    if (l.kind === 'big') {
+      const d = typing ? l.word * 0.11 : delay + 0.05;
+      ev.push(...bigWord({ start, end, y: l.y, text, size: Math.round(l.size * fk), accent, delay: d }));
+      delay += 0.2;
+      return;
+    }
+    const style = l.kind === 'link' ? 'Link' : 'Small';
+    if (typing) ev.push(typedLine({ start, end, y: l.y, words: l.parts.map((p) => p.text), size: l.size, firstWord: l.word, style }));
+    else ev.push(smallLine({ start, end, y: l.y, text, size: l.size, delay, style }));
+    delay += 0.08;
   });
   return ev;
 }
@@ -353,9 +229,8 @@ export function brollAss({ text, keyword, accent, ink = INKS.blanco, font = 'gru
   return header(stylesFor(ink, font)).concat(events).join('\n') + '\n';
 }
 
-// Subtítulos de los vídeos hablando: a la altura del pecho, lejos de la cara.
-export const SUB_Y = 1060;
-const SUB_SIZE = 58;
+// Subtítulos de los vídeos hablando: a la altura del pecho, lejos de la cara
+// (SUB_Y; con la franja del formato B el vídeo baja y van a SUB_Y_BAND).
 const MIN_KEY_GAP_S = 1.2; // entre palabras grandes, para que no canse
 
 /**
@@ -381,13 +256,15 @@ export function planKeywords(chunks) {
  */
 export function talkingAss({ chunks, accent = ACCENTS.amarillo, ink = INKS.blanco, font = 'gruesa', hook = null, hookKeyword = null, hookLayout = 'titular', hookS = 3 }) {
   const events = [];
+  const hl = normalizeLayout(hookLayout);
+  // Gancho: formato A (titular), serif o franja (B). La franja se queda todo el vídeo.
+  const layout = hl === 'serif' || hl === 'franja' ? hl : 'titular';
+  const band = Boolean(hook) && layout === 'franja';
+  const subY = band ? SUB_Y_BAND : SUB_Y;
   if (hook) {
-    const layout = hookLayout === 'caja' || hookLayout === 'serif' ? hookLayout : 'titular';
     // Arriba, por encima de la cara; un poco más pequeño para no taparla.
-    events.push(
-      ...textEvents({ text: hook, keyword: hookKeyword, accent, ink, font, layout, start: 0, end: hookS, anchorY: SAFE_TOP + 10, top: true, scale: 0.8 })
-        .map((l) => l.replace('}', '\\fad(0,200)}'))
-    );
+    const ev = textEvents({ text: hook, keyword: hookKeyword, accent, ink, font, layout, start: 0, end: band ? 36000 : hookS, anchorY: SAFE_TOP + 10, top: true, scale: 0.8 });
+    events.push(...(band ? ev : ev.map((l) => l.replace('}', '\\fad(0,200)}'))));
   }
   const keys = planKeywords(chunks);
   chunks.forEach((c, ci) => {
@@ -397,11 +274,11 @@ export function talkingAss({ chunks, accent = ACCENTS.amarillo, ink = INKS.blanc
     const k = keys[ci];
     const small = k >= 0 ? words.filter((_, i) => i !== k) : words;
     if (small.length) {
-      events.push(smallLine({ start: c.start, end: c.end, y: SUB_Y, text: small.join(' '), size: SUB_SIZE }));
+      events.push(smallLine({ start: c.start, end: c.end, y: subY, text: small.join(' '), size: SUB_SIZE }));
     }
     if (k >= 0) {
       const size = bigSize(words[k], 150, 96);
-      const y = small.length ? SUB_Y + SUB_SIZE / 2 + 8 + size / 2 : SUB_Y + size / 4;
+      const y = small.length ? subY + SUB_SIZE / 2 + 8 + size / 2 : subY + size / 4;
       events.push(...bigWord({ start: c.start, end: c.end, y: Math.round(y), text: words[k], size: Math.round(size * fontOf(font).k), accent, delay: small.length ? 0.06 : 0 }));
     }
   });
@@ -453,7 +330,7 @@ export function lookFor(variantId, p, kind) {
     accent: ACCENTS[accentKey],
     ink: Object.hasOwn(INKS, p.ink) ? INKS[p.ink] : INKS.blanco,
     font: Object.hasOwn(DISPLAY_FONTS, p.font) ? p.font : 'gruesa',
-    layout: resolveLayout(oneOf(LAYOUTS, p.layout, h >>> 3), p.font),
+    layout: resolveLayout(oneOf(LAYOUTS, p.layout === 'caja' ? 'franja' : p.layout, h >>> 3), p.font),
     // Sin posición elegida a mano: la decide el worker mirando el clip (placement.mjs).
     position: POSITIONS.includes(p.position) ? p.position : null,
     motion: oneOf(MOTIONS, p.motion, h >>> 9),

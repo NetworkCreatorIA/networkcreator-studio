@@ -13,7 +13,7 @@ import path from 'node:path';
 import { renderVariant, probe, PACE_SPEED, measureLoudness, musicGainFor } from './render.mjs';
 import { classifyClip } from './classify.mjs';
 import { transcribe, chunkWords, SUB_STYLES } from './subtitles.mjs';
-import { brollAss, talkingAss, zoomExpr, lookFor, hashOf, INKS } from './style.mjs';
+import { brollAss, talkingAss, zoomExpr, lookFor, hashOf, INKS, BAND_H } from './style.mjs';
 import { clipZones, choosePosition } from './placement.mjs';
 import { createMusicPicker, musicStartFor } from './music.mjs';
 import { planCuts, remapWords, mapTime, totalLength } from '../lib/cuts.ts';
@@ -65,10 +65,13 @@ async function renderJob({ variant_id }) {
     let segments = null;
     const { durationS } = await probe(input);
     let autoPosition = null;
+    // Formato B (franja negra arriba con el título): el vídeo baja.
+    const band = p.phrase && look.layout === 'franja' ? BAND_H : 0;
     if (clip.kind === 'broll') {
       if (p.phrase) {
-        // Sin posición elegida a mano: donde el clip esté más tranquilo.
+        // Sin posición elegida a mano: donde el clip esté más tranquilo (la franja va siempre arriba).
         let position = look.position;
+        if (!position && band) position = 'centro';
         if (!position) {
           try {
             const zones = await clipZones(clip.storage_path, input, durationS);
@@ -142,7 +145,7 @@ async function renderJob({ variant_id }) {
 
     await renderVariant({
       input, output, kind: clip.kind, music, color: p.color, pace: p.pace, textAss, overlays, segments, musicStartS, musicGainDb,
-      zoom, startFrac: look.startFrac,
+      zoom, startFrac: look.startFrac, band,
     });
 
     const outPath = `${variant.user_id}/out/${variant.id}.mp4`;

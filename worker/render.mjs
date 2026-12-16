@@ -67,6 +67,7 @@ export function buildRenderArgs({
   segments = null, // vídeo hablando: tramos del original que se quedan (lib/cuts.ts)
   musicStartS = 0, // desde dónde suena la música (su parte con energía)
   musicGainDb = -12, // vídeo hablando: ganancia de la música para quedar ~12 dB bajo la voz (musicGainFor)
+  band = 0, // formato B: el vídeo baja tantos px y arriba queda una franja negra para el título
 }) {
   if (kind !== 'broll' && kind !== 'talking') throw new Error(`kind inválido: ${kind}`);
   if (!(color in COLOR_FILTERS)) throw new Error(`color inválido: ${color}`);
@@ -97,6 +98,12 @@ export function buildRenderArgs({
   }
   const grade = kind === 'talking' && color === 'original' ? WARM_GRADE : COLOR_FILTERS[color];
   if (grade) v.push(grade);
+  if (band > 0) {
+    // Formato B: se queda la parte de arriba del encuadre (la cara) y se baja; abajo
+    // se pierde lo que tapa la interfaz de Instagram.
+    const b = Math.round(band / 2) * 2;
+    v.push(`crop=${OUT_W}:${OUT_H - b}:0:0`, `pad=${OUT_W}:${OUT_H}:0:${b}:color=black`);
+  }
 
   // Lo que va por encima de las fotos: la frase y los subtítulos siempre se leen.
   const top = [];
@@ -273,7 +280,7 @@ export function startOffset(durationS, frac = 0) {
  */
 export async function renderVariant({
   input, output, kind, music, color, pace, textAss = null, overlays = [], segments = null, musicStartS = 0,
-  musicGainDb = -12, zoom = null, startFrac = 0,
+  musicGainDb = -12, zoom = null, startFrac = 0, band = 0,
 }) {
   const { durationS, hasAudio } = await probe(input);
   if (kind === 'talking' && !hasAudio) throw new Error('el vídeo hablando no tiene audio');
@@ -291,7 +298,7 @@ export async function renderVariant({
     const raw = path.join(dir, 'raw.mp4');
     await run('ffmpeg', buildRenderArgs({
       input, output: raw, kind, music, color, pace, durationS, subsFile, overlays, segments, musicStartS, musicGainDb,
-      zoom: z, inputStartS,
+      zoom: z, inputStartS, band,
     }));
     await masterAudio(raw, output);
     return output;

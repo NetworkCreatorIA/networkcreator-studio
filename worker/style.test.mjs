@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
-  ACCENTS, INKS, DISPLAY_FONTS, resolveLayout, stylesFor, assColor, brollAss, talkingAss, textEvents, keywordIndex, pickKeyword, planKeywords, bigSize, zoomExpr, lookFor, LAYOUTS,
+  BAND_H, ACCENTS, INKS, DISPLAY_FONTS, resolveLayout, stylesFor, assColor, brollAss, talkingAss, textEvents, keywordIndex, pickKeyword, planKeywords, bigSize, zoomExpr, lookFor, LAYOUTS,
 } from './style.mjs';
 import { chunkWords } from './subtitles.mjs';
 import { renderVariant, run } from './render.mjs';
@@ -50,8 +50,25 @@ test('todas las maquetaciones generan texto y duran todo el vídeo', () => {
 });
 
 test('nada en mayúsculas sostenidas', () => {
-  const [line] = textEvents({ text: 'ESTO ES CLAVE', layout: 'titular', start: 0, end: 2, anchorY: 800 });
-  assert.equal(line.replace(/\{[^}]*\}/g, ''), line.slice(0, line.indexOf('{')) + 'esto ES clave'); // "ES" (2 letras) se queda
+  const ev = textEvents({ text: 'ESTO ES CLAVE', layout: 'serif', start: 0, end: 2, anchorY: 800 });
+  assert.equal(ev.map((l) => l.replace(/^Dialogue:[^{]*/, '').replace(/\{[^}]*\}/g, '')).join(' '), 'esto ES clave'); // "ES" (2 letras) se queda
+});
+
+test('sin caja maciza: la "caja" antigua sale como franja negra arriba (formato B)', () => {
+  const ass = brollAss({ text: 'Tu rutina\ndecide tu año', keyword: 'año', layout: 'caja', durationS: 4 });
+  assert.doesNotMatch(ass, /,3,16,/);
+  const band = ass.split('\n').filter((l) => l.startsWith('Dialogue: 1'));
+  assert.equal(band.length, 2); // cortado por el sentido: "Tu rutina" / "decide tu año"
+  assert.ok(band.every((l) => l.includes(',Band,')));
+  assert.match(band[1], /decide tu \{\\1c&H000DEBFC&\}año/);
+});
+
+test('titular (formato A): frase pequeña, enlace en cursiva y palabra enorme', () => {
+  const ev = textEvents({ text: 'Lo que nadie te cuenta del éxito', keyword: 'éxito', layout: 'titular', start: 0, end: 3, anchorY: 860 });
+  const main = ev.filter((l) => l.startsWith('Dialogue: 1'));
+  assert.ok(main.some((l) => l.includes(',Link,') && l.endsWith('del')));
+  const sizes = main.map((l) => Number(/\\fs(\d+)/.exec(l)[1]));
+  assert.ok(Math.max(...sizes) > 2.5 * Math.min(...sizes));
 });
 
 test('subtítulos: en minúsculas, a la altura del pecho y palabra grande solo al final de la frase', () => {
@@ -84,7 +101,7 @@ test('zoom: hablando entra con empujón y salta; fondo según el movimiento', ()
 
 test('lookFor: usa lo que trae la variante y, si es antigua, uno estable', () => {
   const nuevo = lookFor('v1', { accent: 'arena', layout: 'caja', position: 'abajo', motion: 'golpe', start: 0.15 }, 'broll');
-  assert.deepEqual(nuevo, { accent: ACCENTS.arena, ink: INKS.blanco, font: 'gruesa', layout: 'caja', position: 'abajo', motion: 'golpe', startFrac: 0.15 });
+  assert.deepEqual(nuevo, { accent: ACCENTS.arena, ink: INKS.blanco, font: 'gruesa', layout: 'franja', position: 'abajo', motion: 'golpe', startFrac: 0.15 });
   assert.deepEqual(lookFor('abc', {}, 'broll'), lookFor('abc', {}, 'broll'));
   // Sin posición a mano: null, y el worker la elige mirando el clip.
   assert.equal(lookFor('abc', {}, 'broll').position, null);
@@ -106,17 +123,17 @@ test('letra elegida: titulares en esa fuente, Anton compensada y elegante = seri
   assert.equal(lookFor('v1', { layout: 'bloque', font: 'elegante' }, 'broll').layout, 'serif');
   assert.equal(lookFor('v1', { font: 'comic sans' }, 'broll').font, 'gruesa');
   assert.match(stylesFor(INKS.blanco, 'impacto').join('\n'), /Style: Big,Anton,140,.*?,400,/);
-  assert.match(stylesFor(INKS.blanco, 'limpia').join('\n'), /Style: Box,Inter,72,.*?,800,/);
+  assert.match(stylesFor(INKS.blanco, 'limpia').join('\n'), /Style: Big,Inter,140,.*?,800,/);
   const gruesa = brollAss({ text: 'Nadie te dice que la constancia gana', layout: 'titular', durationS: 4 });
   const anton = brollAss({ text: 'Nadie te dice que la constancia gana', layout: 'titular', font: 'impacto', durationS: 4 });
-  const fs = (ass) => Number(/Dialogue: 1.*?\\fs(\d+)/.exec(ass)[1]);
+  const fs = (ass) => Number(/Dialogue: 1,[^\n]*?,Big,[^\n]*?\\fs(\d+)/.exec(ass)[1]);
   assert.equal(fs(anton), Math.round(fs(gruesa) * DISPLAY_FONTS.impacto.k));
 });
 
 test('tinta: el resto del texto sale en el color elegido; en negro, con halo claro', () => {
-  const crema = brollAss({ text: 'Nadie te dice que la constancia gana', accent: ACCENTS.rosa, ink: INKS.crema, layout: 'titular', durationS: 5 });
+  const crema = brollAss({ text: 'Nadie te dice que la constancia gana', accent: ACCENTS.rosa, ink: INKS.crema, layout: 'serif', durationS: 5 });
   assert.match(crema, /Style: Small,Inter,60,&H00DCEEF6&/);
-  assert.match(crema, /\\1c&H00DCEEF6&/);
+  assert.match(crema, /\\1c&H00DCEEF6&/); // tras la palabra clave vuelve a la tinta
   assert.match(crema, /\\1c&H00B67AFF&/); // rosa en la palabra clave
   assert.doesNotMatch(crema, /1c&HFFFFFF&/);
   const negro = talkingAss({ chunks: [], ink: INKS.negro, hook: 'Tres errores al empezar', hookLayout: 'serif' });
@@ -161,4 +178,17 @@ test('fuentes: Montserrat ExtraBold y Inter SemiBold están disponibles para lib
   // Montserrat va en worker/fonts (fontsdir de libass); aquí comprobamos que el fichero está.
   const { out: m } = await run('fc-scan', ['--format', '%{family[0]}|%{weight}', new URL('./fonts/Montserrat-ExtraBold.ttf', import.meta.url).pathname]);
   assert.equal(m, 'Montserrat|205');
+});
+
+test('formato B: el vídeo baja y arriba queda una franja negra con el título', async () => {
+  await run('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=white:size=1080x1920:rate=30:duration=3',
+    '-f', 'lavfi', '-i', 'sine=frequency=300:duration=3', '-c:v', 'libx264', '-c:a', 'aac', '-shortest', f('blanco.mp4')]);
+  await renderVariant({ input: f('blanco.mp4'), output: f('franja.mp4'), kind: 'talking', band: BAND_H });
+  assert.ok((await bandLuma(f('franja.mp4'), 0, BAND_H)) < 20, 'arriba debería quedar negro');
+  assert.ok((await bandLuma(f('franja.mp4'), BAND_H + 20, 400)) > 200, 'debajo sigue el vídeo');
+});
+
+test('fuentes: Inter cursiva (palabra de enlace del formato A) está disponible', async () => {
+  const { out } = await run('fc-match', ['--format=%{family[0]}|%{slant}', 'Inter:italic']);
+  assert.match(out, /^Inter\|(100|110)/, `falta Inter cursiva: ${out}`);
 });

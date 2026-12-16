@@ -49,7 +49,7 @@ COPY --from=whisper /ggml-model.bin /models/ggml-model.bin
 WORKDIR /app
 # lib/*.ts se cargan tal cual (Node 22 quita los tipos); necesitan "type": "module".
 RUN echo '{"type":"module","private":true}' > /app/package.json
-COPY lib/transcript.ts lib/overlays.ts lib/cuts.ts ./lib/
+COPY lib/transcript.ts lib/overlays.ts lib/cuts.ts lib/textlayout.ts ./lib/
 COPY --from=deps /app/worker/node_modules ./worker/node_modules
 COPY worker/package.json worker/index.mjs worker/render.mjs worker/classify.mjs worker/subtitles.mjs worker/music.mjs worker/style.mjs worker/placement.mjs ./worker/
 COPY worker/models ./worker/models
@@ -69,6 +69,7 @@ RUN node -e "await import('/app/worker/style.mjs'); await import('/app/worker/cl
  && fc-match --format='%{family[0]}' 'Instrument Serif' | grep -q '^Instrument Serif' \
  && fc-match --format='%{family[0]}' 'Anton' | grep -q '^Anton' \
  && fc-match --format='%{family[0]} %{weight}' 'Inter:weight=205' | grep -q '^Inter 205' \
+ && fc-match --format='%{family[0]} %{slant}' 'Inter:italic' | grep -q '^Inter 100' \
  && ffmpeg -hide_banner -filters | grep -q ' ass ' \
  && whisper-cli --help > /dev/null 2>&1
 
