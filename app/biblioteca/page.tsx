@@ -3,6 +3,7 @@ import { contentForecast, PLANS, type PlanId } from '@/lib/plan';
 import Uploader from './Uploader';
 import KindButtons from './KindButtons';
 import Nav from '@/app/Nav';
+import AutoRefresh from '@/app/AutoRefresh';
 
 type Clip = {
   id: string;
@@ -46,11 +47,13 @@ export default async function BibliotecaPage({ searchParams }: { searchParams: {
   const daily = profile?.daily_limit || PLANS.basico.dailyLimit;
   const unused = list.filter((c) => c.times_used === 0).length;
   const f = contentForecast(unused, daily);
+  const analyzing = list.filter((c) => c.status === 'uploaded' || c.status === 'processing').length;
   const count = (k: Clip['kind']) => list.filter((c) => c.kind === k).length;
 
   return (
     <main className="wrap">
       <Nav active="biblioteca" />
+      <AutoRefresh active={analyzing > 0} label={`Analizando ${analyzing} clip${analyzing === 1 ? '' : 's'}… se actualiza solo`} />
       <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12 }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <span className="eyebrow">Biblioteca</span>

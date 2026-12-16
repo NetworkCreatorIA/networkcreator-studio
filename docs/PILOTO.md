@@ -1,0 +1,72 @@
+# Prueba piloto: tú y tu socio, editando hoy
+
+Sin pagos, sin Instagram. Lo mínimo para entrar, subir clips y ver los vídeos.
+Unos 20-30 minutos. Lo completo está en [PUESTA_EN_MARCHA.md](PUESTA_EN_MARCHA.md).
+
+## 1. La web en Vercel (10 min)
+
+1. vercel.com → **Add New → Project** → importa `NetworkCreatorIA/networkcreator-studio`
+   (proyecto NUEVO; no toques el de la app antigua).
+2. Antes de darle a Deploy, en **Environment Variables**:
+
+| Variable | Valor |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | `https://msbatcrkrphwmdrrekup.supabase.co` |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | La misma que la app antigua (`sb_publishable_…`) |
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase → Settings → API Keys → *secret* (no la compartas) |
+| `ANTHROPIC_API_KEY` | console.anthropic.com → API Keys (pon 20-50 € de saldo) |
+| `STUDIO_MODEL` | `claude-opus-5-5` |
+| `STUDIO_ADMIN_EMAILS` | `tuemail@…,emaildelsocio@…` |
+| `STUDIO_SITE_URL` | La URL que te dé Vercel, p. ej. `https://networkcreator-studio.vercel.app` |
+
+3. Deploy. Si la URL final cambia, actualiza `STUDIO_SITE_URL` y redespliega.
+
+Los emails de `STUDIO_ADMIN_EMAILS` entran **siempre con plan Pro** y ven la pestaña **Equipo**.
+
+## 2. El worker (los vídeos) — elige uno
+
+Sin worker la web funciona, pero los clips se quedan en "Analizando" y las variantes en "En cola".
+
+**A) Railway (lo más rápido, sin servidor):**
+1. railway.app → New Project → Deploy from GitHub → este repo.
+2. Settings → Build: **Dockerfile path** = `worker/Dockerfile` (o variable `RAILWAY_DOCKERFILE_PATH=worker/Dockerfile`).
+3. Variables: `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `STUDIO_CONCURRENCY=2`.
+4. Plan con al menos 4 vCPU / 8 GB si podéis. La primera build tarda ~10 min (compila whisper).
+
+**B) Un VPS con Docker** (Hetzner, OVH… 4 vCPU / 8 GB):
+```bash
+git clone https://github.com/NetworkCreatorIA/networkcreator-studio.git && cd networkcreator-studio/worker
+cp .env.example .env     # rellena NEXT_PUBLIC_SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY
+docker compose up -d --build
+docker compose logs -f   # debe salir "Worker de Studio en marcha"
+```
+
+Tiempos medidos con 4 vCPU: vídeo de fondo ~5 s, vídeo hablando ~20 s (más ~9 s de transcripción la primera vez).
+
+## 3. Entrar (2 min)
+
+1. Abre la web → **Crear cuenta** con tu email (el de `STUDIO_ADMIN_EMAILS`).
+   - Si el email de confirmación no llega o lleva a la app antigua: no pierdas tiempo.
+     Desde otra cuenta del equipo, o pídemelo, se crea con **Equipo → Dar acceso**.
+2. Tu socio: en **Equipo → Dar acceso**, pon su email y una contraseña temporal →
+   cuenta creada, confirmada y con Pro. Que entre en `/login` con eso.
+   (Si ya tiene cuenta, solo le activa el Pro.)
+
+> Tu cuenta actual ya tiene Pro activado.
+
+## 4. Música (5 min)
+
+**Equipo → Subir música**: elige estilo (Energética, Chill, Épica, Lo-fi) y selecciona varias pistas a la vez.
+Cada variante coge al azar una pista activa del estilo que le toque; si un estilo está vacío, usa otro.
+
+⚠️ Música en tendencia = música con derechos de otros. Para probar entre vosotros vale;
+para clientes necesitáis licencia, o Instagram silenciará los vídeos.
+
+## 5. La demo en el Zoom
+
+1. **Perfil**: descripción de vuestro contenido (≥30 palabras) y temas.
+2. **Ideas** → "Necesito ideas": guiones con gancho para grabar.
+3. **Biblioteca**: sube unos clips (de fondo y hablando). Se analizan solos (la página se actualiza sola).
+4. En un clip hablando: **Subtítulos y fotos** → corrige subtítulos, sube el logo y elige en qué segundo sale.
+5. **Variantes** → elige clip → Generar. En 1-2 min aparecen los 10 vídeos para ver y descargar.
+6. **Hoy**: el reparto del día (la publicación en Instagram llega cuando Meta apruebe).

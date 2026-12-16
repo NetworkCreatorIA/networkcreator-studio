@@ -33,6 +33,7 @@ Pasos en orden. Lo marcado como **(Claude)** lo hago yo en el código; el resto 
 | `HOTMART_PRODUCT_BASICO` | Paso 5 |
 | `HOTMART_PRODUCT_PRO` | Paso 5 |
 | `STUDIO_SITE_URL` | La URL de Studio sin barra final, p. ej. `https://studio.tudominio.com` |
+| `STUDIO_ADMIN_EMAILS` | Tu email (y el de tu socio), separados por comas: ven la pestaña **Equipo** |
 
 - [ ] Dominio: por ejemplo `studio.tudominio.com` (Settings → Domains).
 
@@ -58,11 +59,12 @@ Pasos en orden. Lo marcado como **(Claude)** lo hago yo en el código; el resto 
 - [ ] En `worker/`:
   ```bash
   cp .env.example .env            # pon SUPABASE_SERVICE_ROLE_KEY
-  mkdir -p music/energetica music/chill music/epica music/lofi   # la música con licencia
   docker compose up -d --build
   docker compose logs -f          # debe salir "Worker de Studio en marcha"
   ```
-- [ ] Al menos 2-3 canciones por estilo. Sin música, los clips de fondo no se renderizan (a propósito).
+- [ ] Música: se sube desde la app, pestaña **Equipo → Subir música** (al menos 2-3 por estilo).
+      Sin música, los clips de fondo no se renderizan (a propósito). La carpeta `worker/music/` sigue
+      valiendo como reserva si la librería está vacía.
 
 ## 5. Hotmart (cobros)
 

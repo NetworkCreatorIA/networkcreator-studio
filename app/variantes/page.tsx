@@ -2,6 +2,7 @@ import { createClient } from '@/utils/supabase/server';
 import { TREND_FORMATS } from '@/lib/ai/phrases';
 import GenerateForm from './GenerateForm';
 import Nav from '@/app/Nav';
+import AutoRefresh from '@/app/AutoRefresh';
 import { isProfileComplete, type ContentProfile } from '@/lib/profile';
 
 const STATUS: Record<string, string> = {
@@ -32,15 +33,25 @@ export default async function VariantesPage({ searchParams }: { searchParams: { 
   const { data: variants } = selected
     ? await supabase
         .from('studio_variants')
-        .select('id, params, status, caption')
+        .select('id, params, status, caption, output_path')
         .eq('clip_id', selected.id)
         .order('created_at', { ascending: false })
         .limit(40)
     : { data: [] };
 
+  const vlist = variants ?? [];
+  const working = vlist.filter((v) => v.status === 'queued' || v.status === 'rendering').length;
+  const signed = new Map<string, string>();
+  const paths = vlist.map((v) => v.output_path).filter((p): p is string => !!p);
+  if (paths.length) {
+    const { data } = await supabase.storage.from('studio-clips').createSignedUrls(paths, 3600);
+    for (const s of data ?? []) if (s.path && s.signedUrl) signed.set(s.path, s.signedUrl);
+  }
+
   return (
     <main className="wrap">
       <Nav active="variantes" />
+      <AutoRefresh active={working > 0} label={`Renderizando ${working} vídeo${working === 1 ? '' : 's'}… aparecen aquí solos`} />
       <header style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
         <span className="eyebrow">Variantes</span>
         <h1 style={{ fontSize: 28 }}>1 clip → 10 vídeos</h1>
@@ -83,21 +94,32 @@ export default async function VariantesPage({ searchParams }: { searchParams: { 
 
           <section style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <h2 style={{ fontSize: 18 }}>Variantes de este clip</h2>
-            {!variants?.length ? (
+            {!vlist.length ? (
               <p className="muted" style={{ margin: 0 }}>Aún ninguna.</p>
             ) : (
-              <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {variants.map((v) => {
+              <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 10 }}>
+                {vlist.map((v) => {
                   const p = (v.params ?? {}) as { phrase?: string | null; color?: string; music?: string | null; pace?: string; subs?: string | null };
+                  const url = v.output_path ? signed.get(v.output_path) : undefined;
                   return (
-                    <li key={v.id} className="card" style={{ padding: 12, display: 'flex', justifyContent: 'space-between', gap: 12 }}>
-                      <span style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-                        <span style={{ fontSize: 14, fontWeight: 600 }}>{p.phrase ?? v.caption ?? 'Vídeo hablando'}</span>
-                        <span className="muted" style={{ fontSize: 12, fontFamily: 'Space Mono, monospace' }}>
-                          {p.color} · {p.music ?? 'sin música'} · {p.subs ? `subtítulos ${p.subs}` : p.pace}
+                    <li key={v.id} className="card" style={{ padding: 8, display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
+                      {url ? (
+                        <video src={url} controls playsInline preload="metadata"
+                          style={{ width: '100%', aspectRatio: '9 / 16', borderRadius: 10, background: '#000' }} />
+                      ) : (
+                        <span aria-hidden style={{ width: '100%', aspectRatio: '9 / 16', borderRadius: 10, background: 'rgba(123,92,255,0.12)',
+                          display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, color: '#9a99c9', textAlign: 'center', padding: 8 }}>
+                          {STATUS[v.status] ?? v.status}
                         </span>
+                      )}
+                      <span style={{ fontSize: 13, fontWeight: 600, lineHeight: 1.3 }}>{p.phrase ?? v.caption ?? 'Vídeo hablando'}</span>
+                      <span className="muted" style={{ fontSize: 11, fontFamily: 'Space Mono, monospace' }}>
+                        {p.color} · {p.music ?? 'sin música'} · {p.subs ? `subs ${p.subs}` : p.pace}
                       </span>
-                      <span className="muted" style={{ fontSize: 12, flex: 'none' }}>{STATUS[v.status] ?? v.status}</span>
+                      <span style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
+                        <span className="muted">{STATUS[v.status] ?? v.status}</span>
+                        {url && <a href={`${url}&download=`} style={{ color: '#b6a6ff' }}>Descargar</a>}
+                      </span>
                     </li>
                   );
                 })}

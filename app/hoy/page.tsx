@@ -3,6 +3,7 @@ import { buildCaption } from '@/lib/hashtags';
 import { localDate, localToUtc, DEFAULT_TZ } from '@/lib/schedule';
 import Nav from '@/app/Nav';
 import Controls from './Controls';
+import AutoRefresh from '@/app/AutoRefresh';
 
 const BUCKET = 'studio-clips';
 
@@ -35,6 +36,7 @@ export default async function HoyPage() {
   return (
     <main className="wrap">
       <Nav active="hoy" />
+      <AutoRefresh active={list.some((v) => !v.output_path)} everyMs={10000} />
       <header style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
         <span className="eyebrow">Hoy</span>
         <h1 style={{ fontSize: 28 }}>

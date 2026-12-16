@@ -2,17 +2,18 @@
 // de studio_jobs, descarga el clip, renderiza la variante y sube el resultado.
 //
 // Variables: NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
-// STUDIO_MUSIC_DIR (carpeta con subcarpetas por estilo: energetica/, chill/…
-// SOLO música con licencia), STUDIO_FONT (opcional), STUDIO_WHISPER_MODEL y
+// música desde la librería de la app (/admin; ver music.mjs) o, si está vacía,
+// STUDIO_MUSIC_DIR (subcarpetas por estilo). STUDIO_FONT (opcional), STUDIO_WHISPER_MODEL y
 // STUDIO_WHISPER_BIN (subtítulos de los vídeos hablando, ver subtitles.mjs).
 
 import { createClient } from '@supabase/supabase-js';
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { renderVariant, probe, DEFAULT_FONT } from './render.mjs';
 import { classifyClip } from './classify.mjs';
 import { transcribe, chunkWords, buildAss, detectSubFont, SUB_STYLES } from './subtitles.mjs';
+import { createMusicPicker } from './music.mjs';
 
 const BUCKET = 'studio-clips';
 const MAX_ATTEMPTS = 3;
@@ -22,14 +23,7 @@ const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.
   auth: { persistSession: false },
 });
 
-async function pickMusic(style) {
-  const base = process.env.STUDIO_MUSIC_DIR;
-  if (!base) throw new Error('Falta STUDIO_MUSIC_DIR');
-  const dir = path.join(base, String(style).replace(/[^a-z0-9_-]/gi, ''));
-  const files = (await readdir(dir)).filter((f) => /\.(mp3|m4a|aac|wav)$/i.test(f));
-  if (!files.length) throw new Error(`No hay música en ${dir}`);
-  return path.join(dir, files[Math.floor(Math.random() * files.length)]);
-}
+const pickMusic = createMusicPicker({ supabase });
 
 async function renderJob({ variant_id }) {
   const { data: variant, error } = await supabase

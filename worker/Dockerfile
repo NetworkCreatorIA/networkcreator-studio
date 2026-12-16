@@ -51,7 +51,7 @@ WORKDIR /app
 RUN echo '{"type":"module","private":true}' > /app/package.json
 COPY lib/transcript.ts lib/overlays.ts ./lib/
 COPY --from=deps /app/worker/node_modules ./worker/node_modules
-COPY worker/package.json worker/index.mjs worker/render.mjs worker/classify.mjs worker/subtitles.mjs ./worker/
+COPY worker/package.json worker/index.mjs worker/render.mjs worker/classify.mjs worker/subtitles.mjs worker/music.mjs ./worker/
 COPY worker/models ./worker/models
 
 ENV NODE_ENV=production \

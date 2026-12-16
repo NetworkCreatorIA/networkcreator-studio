@@ -1,0 +1,50 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { chooseTrack, createMusicPicker } from './music.mjs';
+
+const T = [
+  { id: 'a', style: 'chill', storage_path: 'chill/a.mp3' },
+  { id: 'b', style: 'chill', storage_path: 'chill/b.mp3' },
+  { id: 'c', style: 'epica', storage_path: 'epica/c.mp3' },
+];
+
+test('chooseTrack prefiere el estilo pedido', () => {
+  assert.equal(chooseTrack(T, 'epica', () => 0.99).id, 'c');
+  assert.equal(chooseTrack(T, 'chill', () => 0).id, 'a');
+  assert.equal(chooseTrack(T, 'chill', () => 0.99).id, 'b');
+});
+
+test('chooseTrack cae a otro estilo y devuelve null si no hay nada', () => {
+  assert.ok(['a', 'b', 'c'].includes(chooseTrack(T, 'lofi').id));
+  assert.equal(chooseTrack([], 'lofi'), null);
+});
+
+function fakeSupabase(tracks, downloads) {
+  return {
+    from: () => ({ select: () => ({ eq: async () => ({ data: tracks, error: null }) }) }),
+    storage: { from: () => ({ download: async (p) => { downloads.push(p); return { data: new Blob(['ID3audio']), error: null }; } }) },
+  };
+}
+
+test('descarga de la librería una vez y luego usa la caché', async () => {
+  const downloads = [];
+  const cacheDir = await mkdtemp(path.join(tmpdir(), 'music-test-'));
+  const pick = createMusicPicker({ supabase: fakeSupabase([T[2]], downloads), musicDir: undefined, cacheDir });
+  const f1 = await pick('epica');
+  const f2 = await pick('epica');
+  assert.equal(f1, f2);
+  assert.deepEqual(downloads, ['epica/c.mp3']);
+});
+
+test('sin librería usa la carpeta del servidor, aunque sea de otro estilo', async () => {
+  const base = await mkdtemp(path.join(tmpdir(), 'music-dir-'));
+  await mkdir(path.join(base, 'chill'));
+  await writeFile(path.join(base, 'chill', 'x.mp3'), 'x');
+  const pick = createMusicPicker({ supabase: fakeSupabase([], []), musicDir: base, cacheDir: base });
+  assert.equal(await pick('energetica'), path.join(base, 'chill', 'x.mp3'));
+  const empty = createMusicPicker({ supabase: fakeSupabase([], []), musicDir: undefined, cacheDir: base });
+  await assert.rejects(() => empty('chill'), /No hay música/);
+});
