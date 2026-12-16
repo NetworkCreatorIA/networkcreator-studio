@@ -66,12 +66,14 @@ export function buildRenderArgs({
   pace = 'normal',
   durationS,
   fontFile = DEFAULT_FONT,
+  subsFile = null,
 }) {
   if (kind !== 'broll' && kind !== 'talking') throw new Error(`kind inválido: ${kind}`);
   if (!(color in COLOR_FILTERS)) throw new Error(`color inválido: ${color}`);
   if (!(pace in PACE_SPEED)) throw new Error(`ritmo inválido: ${pace}`);
   if (kind === 'broll' && !music) throw new Error('un clip de fondo necesita música');
   if (!(durationS > 0)) throw new Error('durationS es obligatorio');
+  if (subsFile && kind !== 'talking') throw new Error('los subtítulos son para vídeos hablando');
 
   const speed = kind === 'broll' ? PACE_SPEED[pace] : 1;
   const outDuration = +(durationS / speed).toFixed(3);
@@ -102,6 +104,8 @@ export function buildRenderArgs({
       ].join(':')
     );
   });
+  // Subtítulos (.ass ya generado). La carpeta de la fuente se pasa para no depender del sistema.
+  if (subsFile) v.push(`ass=filename='${subsFile}':fontsdir='${path.dirname(fontFile)}'`);
   v.push('fps=30', 'format=yuv420p');
 
   const fadeStart = Math.max(0, outDuration - 0.8).toFixed(3);
@@ -164,7 +168,7 @@ export async function probe(file) {
 }
 
 /** Renderiza una variante. Devuelve la ruta de salida. */
-export async function renderVariant({ input, output, kind, music, phrase = '', color, pace, fontFile }) {
+export async function renderVariant({ input, output, kind, music, phrase = '', color, pace, fontFile, subtitlesAss = null }) {
   const { durationS, hasAudio } = await probe(input);
   if (kind === 'talking' && !hasAudio) throw new Error('el vídeo hablando no tiene audio');
   const dir = await mkdtemp(path.join(tmpdir(), 'studio-'));
@@ -176,7 +180,12 @@ export async function renderVariant({ input, output, kind, music, phrase = '', c
       await writeFile(f, lines[i], 'utf8');
       lineFiles.push(f);
     }
-    await run('ffmpeg', buildRenderArgs({ input, output, kind, music, lineFiles, color, pace, durationS, fontFile }));
+    let subsFile = null;
+    if (subtitlesAss) {
+      subsFile = path.join(dir, 'subs.ass');
+      await writeFile(subsFile, subtitlesAss, 'utf8');
+    }
+    await run('ffmpeg', buildRenderArgs({ input, output, kind, music, lineFiles, color, pace, durationS, fontFile, subsFile }));
     return output;
   } finally {
     await rm(dir, { recursive: true, force: true });

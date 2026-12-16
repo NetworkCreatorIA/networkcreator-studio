@@ -87,13 +87,13 @@ export default async function VariantesPage({ searchParams }: { searchParams: { 
             ) : (
               <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {variants.map((v) => {
-                  const p = (v.params ?? {}) as { phrase?: string | null; color?: string; music?: string | null; pace?: string };
+                  const p = (v.params ?? {}) as { phrase?: string | null; color?: string; music?: string | null; pace?: string; subs?: string | null };
                   return (
                     <li key={v.id} className="card" style={{ padding: 12, display: 'flex', justifyContent: 'space-between', gap: 12 }}>
                       <span style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
                         <span style={{ fontSize: 14, fontWeight: 600 }}>{p.phrase ?? v.caption ?? 'Vídeo hablando'}</span>
                         <span className="muted" style={{ fontSize: 12, fontFamily: 'Space Mono, monospace' }}>
-                          {p.color} · {p.music ?? 'sin música'} · {p.pace}
+                          {p.color} · {p.music ?? 'sin música'} · {p.subs ? `subtítulos ${p.subs}` : p.pace}
                         </span>
                       </span>
                       <span className="muted" style={{ fontSize: 12, flex: 'none' }}>{STATUS[v.status] ?? v.status}</span>

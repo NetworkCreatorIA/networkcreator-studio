@@ -28,9 +28,15 @@ test('fondo: usa los 6 colores y los 4 estilos de música en 10 variantes', () =
   assert.equal(new Set(plan.map((v) => v.music)).size, 4);
 });
 
-test('hablando: sin música por defecto, ritmo normal y sin frase', () => {
+test('hablando: sin música por defecto, ritmo normal, sin frase y siempre con subtítulos', () => {
   const plan = planVariants({ kind: 'talking', count: 10, seed: 2 });
-  assert.ok(plan.every((v) => v.music === null && v.pace === 'normal' && v.phraseIndex === null));
+  assert.ok(plan.every((v) => v.music === null && v.pace === 'normal' && v.phraseIndex === null && v.subs !== null));
+  assert.equal(new Set(plan.map((v) => `${v.color}|${v.subs}`)).size, 10);
+  assert.equal(new Set(plan.map((v) => v.subs)).size, 3);
+});
+
+test('fondo: nunca lleva subtítulos', () => {
+  assert.ok(planVariants({ kind: 'broll', count: 10, seed: 4 }).every((v) => v.subs === null));
 });
 
 test('hablando con música: la lleva, pero el ritmo no cambia', () => {

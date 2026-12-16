@@ -3,7 +3,8 @@
 //
 // Variables: NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
 // STUDIO_MUSIC_DIR (carpeta con subcarpetas por estilo: energetica/, chill/…
-// SOLO música con licencia), STUDIO_FONT (opcional).
+// SOLO música con licencia), STUDIO_FONT (opcional), STUDIO_WHISPER_MODEL y
+// STUDIO_WHISPER_BIN (subtítulos de los vídeos hablando, ver subtitles.mjs).
 
 import { createClient } from '@supabase/supabase-js';
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -11,6 +12,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { renderVariant, probe } from './render.mjs';
 import { classifyClip } from './classify.mjs';
+import { transcribe, chunkWords, buildAss, SUB_STYLES } from './subtitles.mjs';
 
 const BUCKET = 'studio-clips';
 const MAX_ATTEMPTS = 3;
@@ -32,7 +34,7 @@ async function pickMusic(style) {
 async function renderJob({ variant_id }) {
   const { data: variant, error } = await supabase
     .from('studio_variants')
-    .select('id, user_id, params, clip:studio_clips(id, kind, storage_path, times_used)')
+    .select('id, user_id, params, clip:studio_clips(id, kind, storage_path, times_used, transcript)')
     .eq('id', variant_id)
     .single();
   if (error) throw error;
@@ -50,7 +52,21 @@ async function renderJob({ variant_id }) {
     const p = variant.params ?? {};
     const music = clip.kind === 'broll' || p.music ? await pickMusic(p.music || 'energetica') : null;
     const output = path.join(dir, 'out.mp4');
-    await renderVariant({ input, output, kind: clip.kind, music, phrase: p.phrase, color: p.color, pace: p.pace });
+
+    // Vídeos hablando: se transcribe una vez por clip y se guarda.
+    let subtitlesAss = null;
+    if (clip.kind === 'talking' && p.subs && p.subs in SUB_STYLES) {
+      let transcript = clip.transcript;
+      if (!transcript) {
+        transcript = await transcribe(input);
+        await supabase.from('studio_clips').update({ transcript }).eq('id', clip.id);
+      }
+      if (transcript.words?.length) subtitlesAss = buildAss(chunkWords(transcript.words), { style: p.subs });
+    }
+
+    await renderVariant({
+      input, output, kind: clip.kind, music, phrase: p.phrase, color: p.color, pace: p.pace, subtitlesAss,
+    });
 
     const outPath = `${variant.user_id}/out/${variant.id}.mp4`;
     const up = await supabase.storage

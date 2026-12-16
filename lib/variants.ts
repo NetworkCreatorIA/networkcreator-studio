@@ -5,15 +5,19 @@
 export const COLORS = ['original', 'oscuro', 'claro', 'opaco', 'calido', 'bn'] as const;
 export const MUSIC_STYLES = ['energetica', 'chill', 'epica', 'lofi'] as const;
 export const PACES = ['normal', 'rapido', 'lento'] as const;
+/** Estilos de subtítulo (solo vídeos hablando). Ver worker/subtitles.mjs. */
+export const SUB_STYLES = ['clasico', 'amarillo', 'marca'] as const;
 
 export type Color = (typeof COLORS)[number];
 export type MusicStyle = (typeof MUSIC_STYLES)[number];
 export type Pace = (typeof PACES)[number];
+export type SubStyle = (typeof SUB_STYLES)[number];
 
 export type VariantPlan = {
   color: Color;
   music: MusicStyle | null; // null = sin música (solo vídeos hablando)
   pace: Pace;
+  subs: SubStyle | null; // subtítulos: solo vídeos hablando
   phraseIndex: number | null; // índice de la frase generada; null en vídeos hablando
 };
 
@@ -23,6 +27,7 @@ export type PlanOptions = {
   colors?: readonly Color[];
   music?: readonly MusicStyle[];
   paces?: readonly Pace[];
+  subs?: readonly SubStyle[];
   /** Vídeos hablando: ¿música de fondo con ducking? */
   talkingMusic?: boolean;
   seed?: number;
@@ -45,10 +50,10 @@ function pick<T>(allowed: readonly T[] | undefined, all: readonly T[]): T[] {
   return set.length ? [...new Set(set)] : [...all];
 }
 
-type Combo = { color: Color; music: MusicStyle | null; pace: Pace };
+type Combo = { color: Color; music: MusicStyle | null; pace: Pace; subs: SubStyle | null };
 
 const distance = (a: Combo, b: Combo) =>
-  Number(a.color !== b.color) + Number(a.music !== b.music) + Number(a.pace !== b.pace);
+  Number(a.color !== b.color) + Number(a.music !== b.music) + Number(a.pace !== b.pace) + Number(a.subs !== b.subs);
 
 export function planVariants(opts: PlanOptions): VariantPlan[] {
   const count = Math.max(0, Math.min(50, Math.floor(opts.count)));
@@ -59,9 +64,12 @@ export function planVariants(opts: PlanOptions): VariantPlan[] {
     opts.kind === 'broll' || opts.talkingMusic ? pick(opts.music, MUSIC_STYLES) : [null];
   // El ritmo solo cambia en clips de fondo: en hablando la voz iría acelerada.
   const paces: Pace[] = opts.kind === 'broll' ? pick(opts.paces, PACES) : ['normal'];
+  // Los vídeos hablando llevan SIEMPRE subtítulos; los de fondo, la frase.
+  const subs: (SubStyle | null)[] = opts.kind === 'talking' ? pick(opts.subs, SUB_STYLES) : [null];
 
   const all: Combo[] = [];
-  for (const c of colors) for (const m of music) for (const p of paces) all.push({ color: c, music: m, pace: p });
+  for (const c of colors)
+    for (const m of music) for (const p of paces) for (const st of subs) all.push({ color: c, music: m, pace: p, subs: st });
   // Barajamos para que el desempate no sea siempre el mismo.
   for (let i = all.length - 1; i > 0; i--) {
     const j = Math.floor(rand() * (i + 1));
@@ -76,8 +84,8 @@ export function planVariants(opts: PlanOptions): VariantPlan[] {
     for (const cand of all) {
       // Primero las combinaciones menos repetidas; luego la más distinta a la más parecida ya elegida;
       // y si empatan, la que más se aleja de la anterior.
-      const minD = chosen.length ? Math.min(...chosen.map((c) => distance(c, cand))) : 3;
-      const lastD = chosen.length ? distance(chosen[chosen.length - 1], cand) : 3;
+      const minD = chosen.length ? Math.min(...chosen.map((c) => distance(c, cand))) : 4;
+      const lastD = chosen.length ? distance(chosen[chosen.length - 1], cand) : 4;
       const score = -(uses.get(cand) ?? 0) * 100 + minD * 10 + lastD;
       if (score > bestScore) {
         bestScore = score;

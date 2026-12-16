@@ -28,6 +28,7 @@ con su cuenta de siempre. Todas las tablas nuevas llevan el prefijo `studio_`.
 - [x] Clasificación automática de clips mezclados (Silero VAD; si duda, pregunta al usuario)
 - [x] Variantes: 10 por clip, lo más distintas posible (color, música, ritmo, frase)
 - [x] Hoy: reparte el límite diario entre las 9:00 y las 21:00 (Madrid), alternando clips
+- [x] Subtítulos automáticos en vídeos hablando (whisper.cpp local; palabra activa resaltada)
 - [ ] Librería de música con licencia (el worker la lee de `STUDIO_MUSIC_DIR/<estilo>/`)
 - [ ] Publicación automática en Instagram (fase 2)
 
@@ -37,6 +38,10 @@ con su cuenta de siempre. Todas las tablas nuevas llevan el prefijo `studio_`.
 2. Copiar `.env.example` a `.env.local` y rellenarlo.
 3. `npm install`, luego `npm run dev`.
 4. Worker (necesita `ffmpeg`): `npm run worker`.
+5. Subtítulos: compilar [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (`whisper-cli`) y bajar un
+   modelo multilingüe (`ggml-small.bin` recomendado para español; `base` se queda corto).
+   Variables del worker: `STUDIO_WHISPER_BIN` y `STUDIO_WHISPER_MODEL`. Cada clip se transcribe
+   una sola vez y se guarda en `studio_clips.transcript`.
 
 ## Tests
 

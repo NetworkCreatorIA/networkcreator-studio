@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { requireUser } from '@/utils/auth';
 import { createAdminClient } from '@/utils/supabase/admin';
 import { generatePhrases, TREND_FORMATS } from '@/lib/ai/phrases';
-import { planVariants, COLORS, MUSIC_STYLES, PACES, type Color, type MusicStyle, type Pace } from '@/lib/variants';
+import { planVariants, COLORS, MUSIC_STYLES, PACES, SUB_STYLES, type Color, type MusicStyle, type Pace, type SubStyle } from '@/lib/variants';
 import { VARIANTS_PER_CLIP } from '@/lib/plan';
 
 export type GenerateInput = {
@@ -15,6 +15,7 @@ export type GenerateInput = {
   colors: Color[];
   music: MusicStyle[];
   paces: Pace[];
+  subs: SubStyle[];
   talkingMusic: boolean;
 };
 
@@ -67,6 +68,7 @@ export async function generateVariants(input: GenerateInput): Promise<GenerateRe
       colors: only(input.colors, COLORS),
       music: only(input.music, MUSIC_STYLES),
       paces: only(input.paces, PACES),
+      subs: only(input.subs, SUB_STYLES),
       talkingMusic: Boolean(input.talkingMusic),
     });
 
@@ -84,7 +86,7 @@ export async function generateVariants(input: GenerateInput): Promise<GenerateRe
       return {
         user_id: userId,
         clip_id: clip.id,
-        params: { color: v.color, music: v.music, pace: v.pace, phrase: phrase?.text ?? null, format: phrase?.format ?? null },
+        params: { color: v.color, music: v.music, pace: v.pace, subs: v.subs, phrase: phrase?.text ?? null, format: phrase?.format ?? null },
         caption: ai.title,
         hashtags: ai.hashtags, // siempre 5
         status: 'queued',
