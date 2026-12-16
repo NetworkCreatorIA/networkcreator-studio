@@ -56,19 +56,20 @@ COPY worker/models ./worker/models
 # Fuentes de la marca (OFL): Montserrat ExtraBold, Instrument Serif, Anton e
 # Inter ExtraBold (para la letra «limpia»). Inter SemiBold viene de fonts-inter.
 COPY worker/fonts ./worker/fonts
-# Efectos de sonido (Pixabay): SOLO dentro del render, en el servidor. No se
-# suben a ningún bucket ni se enseñan en la app.
-COPY .claude/skills/media-use/audio/assets/sfx/impact-bass-1.mp3 .claude/skills/media-use/audio/assets/sfx/impact-bass-2.mp3 .claude/skills/media-use/audio/assets/sfx/whoosh.mp3 .claude/skills/media-use/audio/assets/sfx/pop.mp3 .claude/skills/media-use/audio/assets/sfx/ping.mp3 .claude/skills/media-use/audio/assets/sfx/typing.mp3 .claude/skills/media-use/audio/assets/sfx/click.mp3 /sfx/
+# Efectos de sonido: CC0 (worker/sfx) y Pixabay. Los de Pixabay, SOLO dentro del
+# render, en el servidor: no se suben a ningún bucket ni se enseñan en la app.
+COPY worker/sfx ./worker/sfx
+COPY .claude/skills/media-use/audio/assets/sfx/impact-bass-1.mp3 .claude/skills/media-use/audio/assets/sfx/impact-bass-2.mp3 .claude/skills/media-use/audio/assets/sfx/whoosh.mp3 .claude/skills/media-use/audio/assets/sfx/pop.mp3 .claude/skills/media-use/audio/assets/sfx/ping.mp3 .claude/skills/media-use/audio/assets/sfx/typing.mp3 .claude/skills/media-use/audio/assets/sfx/click.mp3 /pixabay/
 RUN mkdir -p /usr/local/share/fonts/studio && cp worker/fonts/*.ttf worker/fonts/*.otf /usr/local/share/fonts/studio/ && fc-cache -f
 
 ENV NODE_ENV=production \
     STUDIO_WHISPER_BIN=whisper-cli \
     STUDIO_WHISPER_MODEL=/models/ggml-model.bin \
     STUDIO_MUSIC_DIR=/music \
-    STUDIO_SFX_DIR=/sfx
+    STUDIO_PIXABAY_DIR=/pixabay
 
 # Comprobación al construir: carga los módulos y las herramientas responden.
-RUN node -e "await import('/app/worker/style.mjs'); await import('/app/worker/classify.mjs'); await import('/app/worker/faces.mjs'); const { LIBRARY, SFX_DIR } = await import('/app/worker/sfx.mjs'); const fs = await import('node:fs'); for (const n of Object.values(LIBRARY).flat()) fs.statSync(SFX_DIR + '/' + n + '.mp3')" \
+RUN node -e "await import('/app/worker/style.mjs'); await import('/app/worker/classify.mjs'); await import('/app/worker/faces.mjs'); const { LIBRARY } = await import('/app/worker/sfx.mjs'); const fs = await import('node:fs'); for (const f of Object.values(LIBRARY).flat()) fs.statSync(f.file); if (Object.keys(LIBRARY).length < 15) throw new Error('faltan sonidos')" \
  && fc-match --format='%{family[0]} %{weight}' 'Montserrat:weight=205' | grep -q '^Montserrat 205' \
  && fc-match --format='%{family[0]}' 'Instrument Serif' | grep -q '^Instrument Serif' \
  && fc-match --format='%{family[0]}' 'Anton' | grep -q '^Anton' \

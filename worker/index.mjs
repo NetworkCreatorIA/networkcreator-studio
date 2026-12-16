@@ -75,6 +75,7 @@ async function renderJob({ variant_id }) {
     let textAss = null;
     let zoom = null;
     let zoomJumps = [];
+    let spoken = [];
     let segments = null;
     const { durationS } = await probe(input);
     let autoPosition = null;
@@ -124,6 +125,7 @@ async function renderJob({ variant_id }) {
       }
       zoom = zoomExpr({ kind: 'talking', chunks });
       zoomJumps = zoomWindows(chunks).map(([a]) => a);
+      spoken = chunks.flatMap((c) => c.words ?? []);
     }
 
     // Fotos / logo que el usuario puso en este clip.
@@ -167,12 +169,11 @@ async function renderJob({ variant_id }) {
     // Efectos de sonido (solo dentro del render; ver sfx.mjs).
     const h = hashOf(variant.id) >>> 9;
     const textLayout = p.phrase ? effectiveLayout(p.phrase, clip.kind === 'talking' ? talkingHookLayout(look.layout) : look.layout) : null;
-    const words = p.phrase ? p.phrase.split(/\s+/).filter(Boolean).length : 0;
     let refLufs = NaN;
     if (clip.kind === 'broll' && music) refLufs = await trackLoudness(music);
     if (clip.kind === 'talking') refLufs = voiceLufs ?? Number((await measureLoudness(input).catch(() => null))?.input_i);
     const sfx = (outS) => sfxFiles(
-      planSfx({ kind: clip.kind, layout: textLayout, words, jumps: zoomJumps, durationS: outS, h }),
+      planSfx({ kind: clip.kind, layout: textLayout, text: p.phrase || '', spoken, jumps: zoomJumps, durationS: outS, h }),
       { ref: clip.kind === 'talking' ? 'voz' : 'musica', refLufs, h }
     );
 
