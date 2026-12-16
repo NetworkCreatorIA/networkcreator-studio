@@ -1,0 +1,130 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import {
+  ACCENTS, assColor, brollAss, talkingAss, textEvents, keywordIndex, pickKeyword, planKeywords, bigSize, zoomExpr, lookFor, LAYOUTS,
+} from './style.mjs';
+import { chunkWords } from './subtitles.mjs';
+import { renderVariant, run } from './render.mjs';
+
+const W = (text, start, end) => ({ text, start, end });
+const dialogues = (ass) => ass.split('\n').filter((l) => l.startsWith('Dialogue:'));
+
+test('assColor: #RRGGBB → &H00BBGGRR&', () => {
+  assert.equal(assColor('#FCEB0D'), '&H000DEBFC&');
+  assert.throws(() => assColor('amarillo'));
+});
+
+test('palabra clave: la que diga la IA si está; si no, la más larga con significado', () => {
+  const w = 'Nadie te dice que la constancia gana'.split(' ');
+  assert.equal(keywordIndex(w, 'constancia'), 5);
+  assert.equal(keywordIndex(w, 'CONSTANCIA.'), 5);
+  assert.equal(keywordIndex(w, 'inventada'), 5); // no está: la elige sola
+  assert.equal(pickKeyword(['de', 'la', 'que']), -1);
+});
+
+test('la palabra grande nunca pasa de 900 px', () => {
+  assert.ok(bigSize('extraordinariamente') * 19 * 0.68 <= 900 || bigSize('extraordinariamente') === 96);
+  assert.equal(bigSize('sí', 160), 160);
+});
+
+test('texto de fondo: 1080x1920, acento en la palabra clave y sin etiquetas inyectadas', () => {
+  const ass = brollAss({ text: 'Nadie habla de {\\pos(0,0)}esto', keyword: 'habla', accent: ACCENTS.amarillo, layout: 'bloque', durationS: 5 });
+  assert.match(ass, /PlayResX: 1080/);
+  assert.match(ass, /PlayResY: 1920/);
+  assert.ok(!ass.includes('\\pos(0,0)'), 'el texto ha colado una etiqueta ASS');
+  const big = dialogues(ass).filter((l) => l.includes(',Big,'));
+  assert.equal(big.length, 2); // brillo + palabra
+  assert.ok(big.every((l) => l.endsWith('}habla') && l.includes('&H000DEBFC&')));
+});
+
+test('todas las maquetaciones generan texto y duran todo el vídeo', () => {
+  for (const layout of LAYOUTS) {
+    const ev = textEvents({ text: 'El error que frena tu cuenta', keyword: 'error', layout, start: 0, end: 7, anchorY: 860 });
+    assert.ok(ev.length > 0, layout);
+    assert.ok(ev.every((l) => l.includes('0:00:00.00,0:00:07.00')), layout);
+  }
+  assert.throws(() => textEvents({ text: 'x', layout: 'raro', start: 0, end: 1, anchorY: 0 }));
+});
+
+test('nada en mayúsculas sostenidas', () => {
+  const [line] = textEvents({ text: 'ESTO ES CLAVE', layout: 'titular', start: 0, end: 2, anchorY: 800 });
+  assert.equal(line.replace(/\{[^}]*\}/g, ''), line.slice(0, line.indexOf('{')) + 'esto ES clave'); // "ES" (2 letras) se queda
+});
+
+test('subtítulos: en minúsculas, a la altura del pecho y palabra grande solo al final de la frase', () => {
+  const words = ['Hoy', 'quiero', 'contaros', 'algo', 'importante', 'sobre', 'Instagram'].map((t, i) => W(t, i * 0.5, i * 0.5 + 0.45));
+  const chunks = chunkWords(words);
+  const keys = planKeywords(chunks);
+  chunks.forEach((c, i) => assert.ok(keys[i] === -1 || keys[i] === c.words.length - 1));
+  const ass = talkingAss({ chunks, accent: ACCENTS.dorado });
+  const lines = dialogues(ass);
+  assert.ok(lines.some((l) => l.includes(',Small,') && /\\move\(540,1070,540,1060/.test(l)));
+  assert.ok(lines.filter((l) => l.includes(',Small,')).every((l) => !/[A-ZÁÉÍÓÚ]/.test(l.slice(l.lastIndexOf('}') + 1))));
+  assert.ok(lines.some((l) => l.includes(',Big,') && l.includes('&H0059D4F0&')));
+});
+
+test('vídeo hablando: el gancho sale arriba los primeros segundos', () => {
+  const ass = talkingAss({ chunks: [], hook: 'Nadie habla de esto', hookKeyword: 'habla', hookS: 3 });
+  const lines = dialogues(ass);
+  assert.ok(lines.length > 0);
+  assert.ok(lines.every((l) => l.includes('0:00:00.00,0:00:03.00') && l.includes('\\fad(0,200)')));
+});
+
+test('zoom: hablando entra con empujón y salta; fondo según el movimiento', () => {
+  const chunks = Array.from({ length: 10 }, (_, i) => ({ start: i, end: i + 0.9, words: [] }));
+  const z = zoomExpr({ kind: 'talking', chunks });
+  assert.match(z, /^min\(1.12,1\+0.08\*pow/);
+  assert.match(z, /between\(t,2.00,3.90\)/);
+  assert.equal(zoomExpr({ kind: 'broll', motion: 'golpe', durationS: 5 }), '1+0.12*pow(max(0,1-t/0.6),2)');
+  assert.equal(zoomExpr({ kind: 'broll', motion: 'acercar', durationS: 5 }), '1+0.08*min(1,t/5)');
+});
+
+test('lookFor: usa lo que trae la variante y, si es antigua, uno estable', () => {
+  const nuevo = lookFor('v1', { accent: 'arena', layout: 'caja', position: 'abajo', motion: 'golpe', start: 0.15 }, 'broll');
+  assert.deepEqual(nuevo, { accent: ACCENTS.arena, layout: 'caja', position: 'abajo', motion: 'golpe', startFrac: 0.15 });
+  assert.deepEqual(lookFor('abc', {}, 'broll'), lookFor('abc', {}, 'broll'));
+  assert.equal(lookFor('abc', { subs: 'marca' }, 'talking').accent, ACCENTS.dorado);
+});
+
+// ---- Render real: el texto sale quemado y con las fuentes buenas ----------
+
+let dir;
+const f = (n) => path.join(dir, n);
+
+before(async () => {
+  dir = await mkdtemp(path.join(tmpdir(), 'studio-style-'));
+  await run('ffmpeg', ['-y', '-loglevel', 'error',
+    '-f', 'lavfi', '-i', 'color=c=black:size=1080x1920:rate=30:duration=3',
+    '-f', 'lavfi', '-i', 'sine=frequency=300:duration=3',
+    '-c:v', 'libx264', '-c:a', 'aac', '-shortest', f('negro.mp4')]);
+});
+after(() => rm(dir, { recursive: true, force: true }));
+
+// Brillo medio (0-255) de una franja horizontal en el segundo 1.
+async function bandLuma(file, y, h = 300) {
+  const { err } = await run('ffmpeg', ['-hide_banner', '-ss', '1', '-i', file, '-frames:v', '1',
+    '-vf', `crop=1080:${h}:0:${y},signalstats,metadata=print:key=lavfi.signalstats.YAVG`, '-f', 'null', '-']);
+  return Number(err.match(/YAVG=([\d.]+)/)[1]);
+}
+
+test('vídeo hablando: subtítulos y palabra grande quemados en la franja del pecho', async () => {
+  const chunks = chunkWords([W('esto', 0, 0.5), W('es', 0.5, 0.8), W('importante', 0.8, 3)]);
+  const ass = talkingAss({ chunks, accent: ACCENTS.amarillo });
+  await renderVariant({ input: f('negro.mp4'), output: f('con.mp4'), kind: 'talking', textAss: () => ass });
+  await renderVariant({ input: f('negro.mp4'), output: f('sin.mp4'), kind: 'talking' });
+  const con = await bandLuma(f('con.mp4'), 1000);
+  const sin = await bandLuma(f('sin.mp4'), 1000);
+  assert.ok(sin < 20, `sin texto debería ser negro (${sin})`);
+  assert.ok(con > sin + 8, `no se ven los subtítulos (${con} vs ${sin})`);
+});
+
+test('fuentes: Montserrat ExtraBold y Inter SemiBold están disponibles para libass', async () => {
+  const { out } = await run('fc-match', ['--format=%{family[0]}|%{weight}', 'Inter:weight=180']);
+  assert.match(out, /^Inter\|180/, `Inter SemiBold no está instalada: ${out}`);
+  // Montserrat va en worker/fonts (fontsdir de libass); aquí comprobamos que el fichero está.
+  const { out: m } = await run('fc-scan', ['--format', '%{family[0]}|%{weight}', new URL('./fonts/Montserrat-ExtraBold.ttf', import.meta.url).pathname]);
+  assert.equal(m, 'Montserrat|205');
+});

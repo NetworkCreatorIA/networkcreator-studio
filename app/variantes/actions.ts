@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { requireUser } from '@/utils/auth';
 import { createAdminClient } from '@/utils/supabase/admin';
 import { generatePhrases, TREND_FORMATS } from '@/lib/ai/phrases';
+import { isTranscript } from '@/lib/transcript';
 import { planVariants, COLORS, MUSIC_STYLES, PACES, SUB_STYLES, type Color, type MusicStyle, type Pace, type SubStyle } from '@/lib/variants';
 import { VARIANTS_PER_CLIP } from '@/lib/plan';
 import { isProfileComplete, type ContentProfile } from '@/lib/profile';
@@ -95,7 +96,7 @@ async function createVariants(supabase: Supa, userId: string, input: GenerateInp
 
     const { data: clip } = await supabase
       .from('studio_clips')
-      .select('id, kind, status, file_name, idea:studio_ideas(title, hook, content)')
+      .select('id, kind, status, file_name, transcript, idea:studio_ideas(title, hook, content)')
       .eq('id', input.clipId)
       .maybeSingle();
     if (!clip) return { ok: false, error: 'No encuentro ese clip.' };
@@ -146,23 +147,29 @@ async function createVariants(supabase: Supa, userId: string, input: GenerateInp
     const idea = (Array.isArray(clip.idea) ? clip.idea[0] : clip.idea) as
       | { title: string; hook: string; content: { beats?: string[] } }
       | null;
-    const script = idea ? [idea.hook, ...(idea.content?.beats ?? [])].join('\n') : undefined;
+    // Si no, lo que dice de verdad (transcripción): así los ganchos encajan con el vídeo.
+    const said = isTranscript(clip.transcript) ? clip.transcript.words.map((w) => w.text).join(' ').slice(0, 1500) : '';
+    const script = idea ? [idea.hook, ...(idea.content?.beats ?? [])].join('\n') : said || undefined;
 
     const ai = await generatePhrases({
       profile: profile as ContentProfile,
       script,
       clipDescription: input.description.trim().slice(0, 300) || idea?.title || clip.file_name || 'clip',
       formats: formats.length ? formats : [...TREND_FORMATS],
-      count: kind === 'broll' ? VARIANTS_PER_CLIP : 1,
+      count: VARIANTS_PER_CLIP, // un gancho distinto por vídeo (fondo y hablando)
       talking: kind === 'talking',
     });
 
     const rows = plan.map((v) => {
-      const phrase = v.phraseIndex === null ? null : ai.phrases[v.phraseIndex % ai.phrases.length];
+      const phrase = ai.phrases[v.phraseIndex % ai.phrases.length];
       return {
         user_id: userId,
         clip_id: clip.id,
-        params: { color: v.color, music: v.music, pace: v.pace, subs: v.subs, phrase: phrase?.text ?? null, format: phrase?.format ?? null },
+        params: {
+          color: v.color, music: v.music, pace: v.pace, subs: v.subs,
+          phrase: phrase?.text ?? null, format: phrase?.format ?? null, keyword: phrase?.keyword ?? null,
+          ...v.look, // acento, maquetación, posición, movimiento y arranque (worker/style.mjs)
+        },
         caption: ai.title,
         hashtags: ai.hashtags, // siempre 5
         status: 'queued',

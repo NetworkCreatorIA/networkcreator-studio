@@ -3,16 +3,17 @@
 //
 // Variables: NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
 // música desde la librería de la app (/admin; ver music.mjs) o, si está vacía,
-// STUDIO_MUSIC_DIR (subcarpetas por estilo). STUDIO_FONT (opcional), STUDIO_WHISPER_MODEL y
+// STUDIO_MUSIC_DIR (subcarpetas por estilo). STUDIO_FONTS_DIR (opcional), STUDIO_WHISPER_MODEL y
 // STUDIO_WHISPER_BIN (subtítulos de los vídeos hablando, ver subtitles.mjs).
 
 import { createClient } from '@supabase/supabase-js';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { renderVariant, probe, DEFAULT_FONT, PACE_SPEED, measureLoudness, musicGainFor } from './render.mjs';
+import { renderVariant, probe, PACE_SPEED, measureLoudness, musicGainFor } from './render.mjs';
 import { classifyClip } from './classify.mjs';
-import { transcribe, chunkWords, buildAss, detectSubFont, SUB_STYLES } from './subtitles.mjs';
+import { transcribe, chunkWords, SUB_STYLES } from './subtitles.mjs';
+import { brollAss, talkingAss, zoomExpr, lookFor } from './style.mjs';
 import { createMusicPicker, musicStartFor } from './music.mjs';
 import { planCuts, remapWords, mapTime, totalLength } from '../lib/cuts.ts';
 
@@ -57,9 +58,17 @@ async function renderJob({ variant_id }) {
 
     // Vídeos hablando: se transcribe una vez por clip y se guarda. Con las
     // palabras se quitan las pausas largas y se ponen los subtítulos.
-    let subtitlesAss = null;
+    const look = lookFor(variant.id, p, clip.kind);
+    let textAss = null;
+    let zoom = null;
     let segments = null;
     const { durationS } = await probe(input);
+    if (clip.kind === 'broll') {
+      if (p.phrase) {
+        textAss = (outS) => brollAss({ text: p.phrase, keyword: p.keyword, accent: look.accent, layout: look.layout, position: look.position, durationS: outS });
+      }
+      zoom = (outS) => zoomExpr({ kind: 'broll', motion: look.motion, durationS: outS });
+    }
     if (clip.kind === 'talking') {
       let transcript = clip.transcript;
       if (!transcript) {
@@ -67,10 +76,19 @@ async function renderJob({ variant_id }) {
         await supabase.from('studio_clips').update({ transcript }).eq('id', clip.id);
       }
       const words = transcript.words ?? [];
+      let chunks = [];
       if (words.length) {
         segments = planCuts(words, durationS);
-        if (p.subs && p.subs in SUB_STYLES) subtitlesAss = buildAss(chunkWords(remapWords(words, segments)), { style: p.subs });
+        chunks = chunkWords(remapWords(words, segments));
       }
+      const subs = p.subs && p.subs in SUB_STYLES ? chunks : [];
+      // Gancho arriba los primeros segundos + subtítulos con la palabra clave grande.
+      if (subs.length || p.phrase) {
+        const hookS = Math.min(3, Math.max(2, chunks[1]?.end ?? 2.5));
+        const ass = talkingAss({ chunks: subs, accent: look.accent, hook: p.phrase || null, hookKeyword: p.keyword, hookLayout: look.layout, hookS });
+        textAss = () => ass;
+      }
+      zoom = zoomExpr({ kind: 'talking', chunks });
     }
 
     // Fotos / logo que el usuario puso en este clip.
@@ -110,7 +128,8 @@ async function renderJob({ variant_id }) {
     }
 
     await renderVariant({
-      input, output, kind: clip.kind, music, phrase: p.phrase, color: p.color, pace: p.pace, subtitlesAss, overlays, segments, musicStartS, musicGainDb,
+      input, output, kind: clip.kind, music, color: p.color, pace: p.pace, textAss, overlays, segments, musicStartS, musicGainDb,
+      zoom, startFrac: look.startFrac,
     });
 
     const outPath = `${variant.user_id}/out/${variant.id}.mp4`;
@@ -243,8 +262,7 @@ async function main() {
       console.log(`${sig}: termino lo que estoy haciendo y salgo`);
     });
   }
-  if (!process.env.STUDIO_SUB_FONT) process.env.STUDIO_SUB_FONT = await detectSubFont(DEFAULT_FONT);
-  console.log(`Worker de Studio en marcha (${concurrency} a la vez, subtítulos en "${process.env.STUDIO_SUB_FONT}")`);
+  console.log(`Worker de Studio en marcha (${concurrency} a la vez, estilo de texto v2)`);
   await Promise.all(Array.from({ length: concurrency }, (_, i) => loop(i + 1)));
   console.log('Worker parado');
   process.exit(0);

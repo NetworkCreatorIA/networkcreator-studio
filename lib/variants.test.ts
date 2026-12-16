@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { planVariants } from './variants.ts';
+import { planVariants, SUB_ACCENT } from './variants.ts';
 
 const key = (v: { color: string; music: string | null; pace: string }) => `${v.color}|${v.music}|${v.pace}`;
 
@@ -28,9 +28,12 @@ test('fondo: usa los 6 colores y los 4 estilos de música en 10 variantes', () =
   assert.equal(new Set(plan.map((v) => v.music)).size, 4);
 });
 
-test('hablando: sin música por defecto, ritmo normal, sin frase y siempre con subtítulos', () => {
+test('hablando: sin música por defecto, ritmo normal, un gancho distinto y siempre con subtítulos', () => {
   const plan = planVariants({ kind: 'talking', count: 10, seed: 2 });
-  assert.ok(plan.every((v) => v.music === null && v.pace === 'normal' && v.phraseIndex === null && v.subs !== null));
+  assert.ok(plan.every((v) => v.music === null && v.pace === 'normal' && v.subs !== null));
+  assert.deepEqual(plan.map((v) => v.phraseIndex), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  // El acento de la palabra grande va con el estilo de subtítulos.
+  assert.ok(plan.every((v) => v.look.accent === SUB_ACCENT[v.subs!]));
   assert.equal(new Set(plan.map((v) => `${v.color}|${v.subs}`)).size, 10);
   assert.equal(new Set(plan.map((v) => v.subs)).size, 3);
 });
@@ -52,4 +55,19 @@ test('respeta los filtros elegidos y repite si no hay combinaciones suficientes'
 
 test('mismo seed, mismo plan', () => {
   assert.deepEqual(planVariants({ kind: 'broll', count: 10, seed: 9 }), planVariants({ kind: 'broll', count: 10, seed: 9 }));
+});
+
+test('aspecto: dos variantes seguidas nunca empiezan igual y el amarillo sale en la mitad', () => {
+  for (const seed of [1, 2, 3, 4, 5]) {
+    const plan = planVariants({ kind: 'broll', count: 10, seed });
+    for (let i = 1; i < plan.length; i++) {
+      const a = plan[i - 1].look;
+      const b = plan[i].look;
+      assert.notEqual(a.layout, b.layout);
+      assert.notEqual(a.position, b.position);
+      assert.notEqual(a.motion, b.motion);
+    }
+    assert.ok(plan.filter((v) => v.look.accent === 'amarillo').length >= 5, `seed ${seed}`);
+    assert.equal(new Set(plan.map((v) => v.look.layout)).size, 4);
+  }
 });

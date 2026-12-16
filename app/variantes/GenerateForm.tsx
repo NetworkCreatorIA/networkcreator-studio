@@ -9,7 +9,7 @@ const COLOR_LABEL: Record<Color, string> = {
 };
 const MUSIC_LABEL: Record<MusicStyle, string> = { energetica: 'Energética', chill: 'Chill', epica: 'Épica', lofi: 'Lo-fi' };
 const PACE_LABEL: Record<Pace, string> = { normal: 'Normal', rapido: 'Rápido', lento: 'Lento' };
-const SUBS_LABEL: Record<SubStyle, string> = { clasico: 'Blanco', amarillo: 'Palabra en amarillo', marca: 'Palabra en azul' };
+const SUBS_LABEL: Record<SubStyle, string> = { amarillo: 'Palabra en amarillo', marca: 'Palabra en dorado', clasico: 'Palabra en arena' };
 
 function Chips<T extends string>({ label, all, value, onChange, names }: {
   label: string; all: readonly T[]; value: T[]; onChange: (v: T[]) => void; names: Record<string, string>;

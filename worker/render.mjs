@@ -15,6 +15,7 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { SIZE_RATIO } from '../lib/overlays.ts';
 import { totalLength } from '../lib/cuts.ts';
 
@@ -39,45 +40,29 @@ export const COLOR_FILTERS = {
 // hablando no se le cambia el ritmo para no deformar la voz.
 export const PACE_SPEED = { normal: 1, rapido: 1.15, lento: 0.8 };
 
-export const DEFAULT_FONT = process.env.STUDIO_FONT || '/usr/share/fonts/opentype/inter/Inter-ExtraBold.otf';
+// Carpeta con las fuentes de la marca (Montserrat ExtraBold va en el repo; Inter
+// viene del sistema). libass la usa además de las fuentes instaladas.
+export const FONTS_DIR = process.env.STUDIO_FONTS_DIR || fileURLToPath(new URL('./fonts/', import.meta.url));
 
-/** Parte la frase en líneas de ~maxChars sin cortar palabras (máx. 4 líneas). */
-export function wrapPhrase(phrase, maxChars = 18, maxLines = 4) {
-  const words = String(phrase).replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
-  const lines = [];
-  let cur = '';
-  for (const w of words) {
-    if (!cur) cur = w;
-    else if ((cur + ' ' + w).length <= maxChars) cur += ' ' + w;
-    else {
-      lines.push(cur);
-      cur = w;
-    }
-  }
-  if (cur) lines.push(cur);
-  if (lines.length > maxLines) {
-    const head = lines.slice(0, maxLines - 1);
-    head.push(lines.slice(maxLines - 1).join(' '));
-    return head;
-  }
-  return lines;
-}
+// Vídeo hablando sin filtro elegido: el grado cálido de la marca.
+export const WARM_GRADE = 'eq=contrast=1.05:saturation=1.08,colorbalance=rm=0.03:bm=-0.03';
 
 /**
- * Construye los argumentos de FFmpeg. Puro (no toca disco): los textos de
- * cada línea van en ficheros (lineFiles) para evitar problemas de escapado.
+ * Construye los argumentos de FFmpeg. Puro (no toca disco): los textos van en
+ * un .ass ya generado (worker/style.mjs), así no hay problemas de escapado.
  */
 export function buildRenderArgs({
   input,
   output,
   kind,
   music = null,
-  lineFiles = [],
   color = 'original',
   pace = 'normal',
   durationS,
-  fontFile = DEFAULT_FONT,
-  subsFile = null,
+  subsFile = null, // .ass con la frase (fondo) o el gancho + subtítulos (hablando)
+  fontsDir = FONTS_DIR,
+  zoom = null, // expresión de zoom en función de t (style.mjs → zoomExpr); null = sin zoom
+  inputStartS = 0, // fondo: desde qué segundo del clip empieza (cada variante arranca distinto)
   overlays = [], // [{ file, start_s, end_s, position, size }] en tiempos del clip (ya cortado, si hay cortes)
   segments = null, // vídeo hablando: tramos del original que se quedan (lib/cuts.ts)
   musicStartS = 0, // desde dónde suena la música (su parte con energía)
@@ -88,12 +73,12 @@ export function buildRenderArgs({
   if (!(pace in PACE_SPEED)) throw new Error(`ritmo inválido: ${pace}`);
   if (kind === 'broll' && !music) throw new Error('un clip de fondo necesita música');
   if (!(durationS > 0)) throw new Error('durationS es obligatorio');
-  if (subsFile && kind !== 'talking') throw new Error('los subtítulos son para vídeos hablando');
+  if (inputStartS && kind !== 'broll') throw new Error('el inicio desplazado es para clips de fondo');
 
   if (segments && kind !== 'talking') throw new Error('los cortes son para vídeos hablando');
   const cut = Array.isArray(segments) && segments.length > 0;
   const speed = kind === 'broll' ? PACE_SPEED[pace] : 1;
-  const outDuration = cut ? totalLength(segments) : +(durationS / speed).toFixed(3);
+  const outDuration = cut ? totalLength(segments) : +((durationS - inputStartS) / speed).toFixed(3);
   if (!(outDuration > 0)) throw new Error('el vídeo se queda sin duración');
 
   const v = [
@@ -102,34 +87,27 @@ export function buildRenderArgs({
     'setsar=1',
   ];
   if (speed !== 1) v.push(`setpts=PTS/${speed}`);
-  if (COLOR_FILTERS[color]) v.push(COLOR_FILTERS[color]);
+  if (zoom) {
+    // Zoom por fotograma hacia la cara (50 % / 30 %) y vuelta a 1080x1920.
+    const z = `(${zoom})`;
+    v.push(
+      `scale=w='trunc(${OUT_W}*${z}/2)*2':h='trunc(${OUT_H}*${z}/2)*2':eval=frame`,
+      `crop=${OUT_W}:${OUT_H}:(iw-${OUT_W})/2:(ih-${OUT_H})*0.3`
+    );
+  }
+  const grade = kind === 'talking' && color === 'original' ? WARM_GRADE : COLOR_FILTERS[color];
+  if (grade) v.push(grade);
 
   // Lo que va por encima de las fotos: la frase y los subtítulos siempre se leen.
   const top = [];
 
-  const fontSize = 76;
-  const lineH = Math.round(fontSize * 1.22);
-  const blockTop = Math.round(OUT_H * 0.36 - (lineFiles.length * lineH) / 2);
-  lineFiles.forEach((file, i) => {
-    top.push(
-      [
-        `drawtext=fontfile='${fontFile}'`,
-        `textfile='${file}'`,
-        'expansion=none',
-        `fontsize=${fontSize}`,
-        'fontcolor=white',
-        'borderw=5',
-        'bordercolor=black@0.55',
-        'x=(w-text_w)/2',
-        `y=${blockTop + i * lineH}`,
-      ].join(':')
-    );
-  });
-  // Subtítulos (.ass ya generado). La carpeta de la fuente se pasa para no depender del sistema.
-  if (subsFile) top.push(`ass=filename='${subsFile}':fontsdir='${path.dirname(fontFile)}'`);
+  // Textos (.ass). La carpeta de fuentes se pasa para no depender del sistema.
+  if (subsFile) top.push(`ass=filename='${subsFile}':fontsdir='${fontsDir}'`);
   top.push('fps=30', 'format=yuv420p');
 
-  const args = ['-hide_banner', '-loglevel', 'error', '-y', '-i', input];
+  const args = ['-hide_banner', '-loglevel', 'error', '-y'];
+  if (inputStartS > 0) args.push('-ss', String(+inputStartS.toFixed(3)));
+  args.push('-i', input);
   if (music) {
     if (musicStartS > 0) args.push('-ss', String(+musicStartS.toFixed(3)));
     args.push('-stream_loop', '-1', '-i', music);
@@ -283,30 +261,37 @@ export function musicGainFor(voiceLufs, musicLufs) {
   return Math.max(-40, Math.min(10, +g.toFixed(2)));
 }
 
-/** Renderiza una variante. Devuelve la ruta de salida. */
+/** Desde qué segundo arranca un clip de fondo: frac del clip, dejando al menos 4 s. Puro. */
+export function startOffset(durationS, frac = 0) {
+  if (!(durationS >= 6) || !(frac > 0)) return 0;
+  return +Math.min(durationS * frac, durationS - 4).toFixed(3);
+}
+
+/**
+ * Renderiza una variante. Devuelve la ruta de salida.
+ * textAss: función (duración final en s) → contenido .ass, o null.
+ */
 export async function renderVariant({
-  input, output, kind, music, phrase = '', color, pace, fontFile, subtitlesAss = null, overlays = [], segments = null, musicStartS = 0,
-  musicGainDb = -12,
+  input, output, kind, music, color, pace, textAss = null, overlays = [], segments = null, musicStartS = 0,
+  musicGainDb = -12, zoom = null, startFrac = 0,
 }) {
   const { durationS, hasAudio } = await probe(input);
   if (kind === 'talking' && !hasAudio) throw new Error('el vídeo hablando no tiene audio');
   const dir = await mkdtemp(path.join(tmpdir(), 'studio-'));
   try {
-    const lines = phrase ? wrapPhrase(phrase) : [];
-    const lineFiles = [];
-    for (let i = 0; i < lines.length; i++) {
-      const f = path.join(dir, `l${i}.txt`);
-      await writeFile(f, lines[i], 'utf8');
-      lineFiles.push(f);
-    }
+    const inputStartS = kind === 'broll' ? startOffset(durationS, startFrac) : 0;
+    const speed = kind === 'broll' ? PACE_SPEED[pace] ?? 1 : 1;
+    const outDuration = segments?.length ? totalLength(segments) : (durationS - inputStartS) / speed;
     let subsFile = null;
-    if (subtitlesAss) {
-      subsFile = path.join(dir, 'subs.ass');
-      await writeFile(subsFile, subtitlesAss, 'utf8');
+    if (textAss) {
+      subsFile = path.join(dir, 'text.ass');
+      await writeFile(subsFile, textAss(outDuration), 'utf8');
     }
+    const z = typeof zoom === 'function' ? zoom(outDuration) : zoom;
     const raw = path.join(dir, 'raw.mp4');
     await run('ffmpeg', buildRenderArgs({
-      input, output: raw, kind, music, lineFiles, color, pace, durationS, fontFile, subsFile, overlays, segments, musicStartS, musicGainDb,
+      input, output: raw, kind, music, color, pace, durationS, subsFile, overlays, segments, musicStartS, musicGainDb,
+      zoom: z, inputStartS,
     }));
     await masterAudio(raw, output);
     return output;

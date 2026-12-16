@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { buildRenderArgs, renderVariant, probe, run, wrapPhrase, measureLoudness } from './render.mjs';
+import { buildRenderArgs, renderVariant, probe, run, measureLoudness, startOffset } from './render.mjs';
+import { brollAss, zoomExpr, ACCENTS } from './style.mjs';
 
 let dir;
 const f = (name) => path.join(dir, name);
@@ -32,14 +33,18 @@ after(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-test('wrapPhrase no corta palabras y limita líneas', () => {
-  assert.deepEqual(wrapPhrase('POV: por fin te vas de vacaciones'), ['POV: por fin te', 'vas de vacaciones']);
-  assert.equal(wrapPhrase('a b c d e f g h i j k l m n o p q r s t u v w x y z '.repeat(4), 10).length, 4);
+const phraseAss = (text, layout = 'bloque') => (s) => brollAss({ text, keyword: null, accent: ACCENTS.amarillo, layout, position: 'centro', durationS: s });
+
+test('startOffset: arranca más tarde solo si el clip da para ello', () => {
+  assert.equal(startOffset(4, 0.3), 0); // clip corto: desde el principio
+  assert.equal(startOffset(10, 0.3), 3);
+  assert.equal(startOffset(7, 0.5), 3); // siempre quedan al menos 4 s
+  assert.equal(startOffset(10, 0), 0);
 });
 
 test('clip de fondo: el audio original desaparece (solo música)', async () => {
   const out = f('broll-silencio.mp4');
-  await renderVariant({ input: f('clip.mp4'), output: out, kind: 'broll', music: f('silencio.m4a'), phrase: 'POV: por fin te vas' });
+  await renderVariant({ input: f('clip.mp4'), output: out, kind: 'broll', music: f('silencio.m4a'), textAss: phraseAss('POV: por fin te vas') });
   const p = await probe(out);
   assert.equal(p.width, 1080);
   assert.equal(p.height, 1920);
@@ -50,7 +55,10 @@ test('clip de fondo: el audio original desaparece (solo música)', async () => {
 
 test('clip de fondo: suena la música, con color y ritmo rápido', async () => {
   const out = f('broll-musica.mp4');
-  await renderVariant({ input: f('clip.mp4'), output: out, kind: 'broll', music: f('musica.m4a'), phrase: 'Nadie habla de esto', color: 'oscuro', pace: 'rapido' });
+  await renderVariant({
+    input: f('clip.mp4'), output: out, kind: 'broll', music: f('musica.m4a'), textAss: phraseAss('Nadie habla de esto', 'palabra'),
+    color: 'oscuro', pace: 'rapido', zoom: (s) => zoomExpr({ kind: 'broll', motion: 'golpe', durationS: s }),
+  });
   const p = await probe(out);
   assert.ok(Math.abs(p.durationS - 4 / 1.15) < 0.2, `duración ${p.durationS}`);
   assert.ok((await maxVolume(out)) > -30, 'no se oye la música');
@@ -58,7 +66,7 @@ test('clip de fondo: suena la música, con color y ritmo rápido', async () => {
 
 test('vídeo hablando: se mantiene la voz', async () => {
   const out = f('talking.mp4');
-  await renderVariant({ input: f('clip.mp4'), output: out, kind: 'talking', phrase: 'Si ves esto' });
+  await renderVariant({ input: f('clip.mp4'), output: out, kind: 'talking', zoom: zoomExpr({ kind: 'talking' }) });
   assert.ok((await maxVolume(out)) > -30, 'se ha perdido la voz');
 });
 
@@ -140,4 +148,21 @@ test('la música queda 12 dB bajo la voz sea cual sea su volumen', () => {
   assert.equal(musicGainFor(-20, -60), 10);   // tope de subida
   assert.equal(musicGainFor(NaN, -10), -12);  // sin medida: valor por defecto
   assert.equal(musicGainFor(-Infinity, -10), -12);
+});
+
+test('clip de fondo largo: arranca en otro segundo y dura lo que queda', async () => {
+  await run('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=size=640x360:rate=30:duration=8', f('largo.mp4')]);
+  const out = f('desplazado.mp4');
+  await renderVariant({ input: f('largo.mp4'), output: out, kind: 'broll', music: f('musica.m4a'), startFrac: 0.25 });
+  const { durationS } = await probe(out);
+  assert.ok(Math.abs(durationS - 6) < 0.2, `dura ${durationS}`);
+});
+
+test('zoom: el fotograma se acerca y sigue saliendo a 1080x1920', () => {
+  const args = buildRenderArgs({ input: 'a.mp4', output: 'b.mp4', kind: 'talking', durationS: 5, zoom: '1.1' });
+  const graph = args[args.indexOf('-filter_complex') + 1];
+  assert.match(graph, /eval=frame/);
+  assert.match(graph, /crop=1080:1920:\(iw-1080\)\/2:\(ih-1920\)\*0.3/);
+  // Sin filtro elegido, el vídeo hablando lleva el grado cálido de la marca.
+  assert.match(graph, /colorbalance=rm=0.03/);
 });

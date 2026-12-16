@@ -41,7 +41,7 @@ RUN npm ci --omit=dev \
 # ---- imagen final -------------------------------------------------------------
 FROM ${NODE_IMAGE} AS runtime
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ffmpeg fonts-inter tini ca-certificates \
+ && apt-get install -y --no-install-recommends ffmpeg fonts-inter fontconfig tini ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=whisper /build/bin/whisper-cli /usr/local/bin/whisper-cli
 COPY --from=whisper /ggml-model.bin /models/ggml-model.bin
@@ -51,17 +51,20 @@ WORKDIR /app
 RUN echo '{"type":"module","private":true}' > /app/package.json
 COPY lib/transcript.ts lib/overlays.ts lib/cuts.ts ./lib/
 COPY --from=deps /app/worker/node_modules ./worker/node_modules
-COPY worker/package.json worker/index.mjs worker/render.mjs worker/classify.mjs worker/subtitles.mjs worker/music.mjs ./worker/
+COPY worker/package.json worker/index.mjs worker/render.mjs worker/classify.mjs worker/subtitles.mjs worker/music.mjs worker/style.mjs ./worker/
 COPY worker/models ./worker/models
+# Fuentes de la marca (Montserrat ExtraBold, OFL). Inter viene de fonts-inter.
+COPY worker/fonts ./worker/fonts
+RUN mkdir -p /usr/local/share/fonts/studio && cp worker/fonts/*.ttf /usr/local/share/fonts/studio/ && fc-cache -f
 
 ENV NODE_ENV=production \
     STUDIO_WHISPER_BIN=whisper-cli \
     STUDIO_WHISPER_MODEL=/models/ggml-model.bin \
-    STUDIO_MUSIC_DIR=/music \
-    STUDIO_FONT=/usr/share/fonts/opentype/inter/Inter-ExtraBold.otf
+    STUDIO_MUSIC_DIR=/music
 
 # Comprobación al construir: carga los módulos y las herramientas responden.
-RUN node -e "await import('/app/worker/subtitles.mjs'); await import('/app/worker/classify.mjs')" \
+RUN node -e "await import('/app/worker/style.mjs'); await import('/app/worker/classify.mjs')" \
+ && fc-match --format='%{family[0]} %{weight}' 'Montserrat:weight=205' | grep -q '^Montserrat 205' \
  && ffmpeg -hide_banner -filters | grep -q ' ass ' \
  && whisper-cli --help > /dev/null 2>&1
 
