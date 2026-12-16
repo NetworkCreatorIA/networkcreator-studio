@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addDays, daySlots, interleaveByClip, localDate, localToUtc, planAhead } from './schedule.ts';
+import { addDays, checkPlan, daySlots, interleaveByClip, intervalSlots, localDate, localToUtc, suggestStart } from './schedule.ts';
 
 const hhmm = (d: Date) =>
   new Intl.DateTimeFormat('es-ES', { timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
@@ -39,38 +39,47 @@ test('alterna clips', () => {
   assert.equal(interleaveByClip(items, 99).length, 5);
 });
 
-const items = (clips: string[], per: number) => clips.flatMap((c) => Array.from({ length: per }, (_, i) => ({ id: `${c}${i}`, clip_id: c })));
-
 test('addDays cruza meses y años', () => {
   assert.equal(addDays('2026-12-31', 1), '2027-01-01');
   assert.equal(addDays('2026-03-28', 2), '2026-03-30');
 });
 
-test('planAhead: 3 clips (30 vídeos) con 10/día → 3 días llenos, sin repetir clip seguido', () => {
-  const now = localToUtc('2026-12-16', 6 * 60); // 6:00 de Madrid: hoy cuenta entero
-  const plan = planAhead({ ready: items(['a', 'b', 'c'], 10), taken: [], dailyLimit: 10, now });
-  assert.equal(plan.length, 30);
-  const byDay = new Map<string, typeof plan>();
-  for (const p of plan) byDay.set(localDate(p.at), [...(byDay.get(localDate(p.at)) ?? []), p]);
-  assert.deepEqual([...byDay.keys()], ['2026-12-16', '2026-12-17', '2026-12-18']);
-  for (const day of byDay.values()) {
-    assert.equal(day.length, 10);
-    for (let i = 1; i < day.length; i++) assert.notEqual(day[i].item.clip_id, day[i - 1].item.clip_id);
-  }
-  assert.equal(new Set(plan.map((p) => p.at.getTime())).size, 30);
+test('intervalSlots: 10 reels cada hora desde las 9:00 → de 9:00 a 18:00', () => {
+  const s = intervalSlots('2026-12-16', 9 * 60, 60, 10);
+  assert.equal(s.length, 10);
+  assert.equal(hhmm(s[0]), '09:00');
+  assert.equal(hhmm(s[9]), '18:00');
 });
 
-test('planAhead: hoy solo usa horas que no han pasado y respeta lo ya programado', () => {
-  const now = localToUtc('2026-12-16', 15 * 60); // 15:00
-  const taken = [daySlots('2026-12-16', 10)[9].getTime()]; // las 21:00 ya ocupadas
-  const plan = planAhead({ ready: items(['a'], 12), taken, dailyLimit: 10, now });
-  const today = plan.filter((p) => localDate(p.at) === '2026-12-16');
-  assert.ok(today.every((p) => p.at.getTime() > now.getTime() && !taken.includes(p.at.getTime())));
-  assert.equal(today.length, 4); // 15:40, 17:00, 18:20, 19:40 (21:00 ya estaba)
-  assert.equal(plan.length, 12); // el resto, mañana
-  assert.equal(plan.filter((p) => localDate(p.at) === '2026-12-17').length, 8);
+test('intervalSlots: cada 2 h pasa de medianoche (se publica mientras duermes)', () => {
+  const s = intervalSlots('2026-12-16', 9 * 60, 120, 10);
+  assert.equal(hhmm(s[9]), '03:00');
+  assert.equal(localDate(s[9]), '2026-12-17');
 });
 
-test('planAhead: sin plan no programa nada', () => {
-  assert.deepEqual(planAhead({ ready: items(['a'], 3), taken: [], dailyLimit: 0, now: new Date() }), []);
+test('checkPlan: hora pasada, choque y límite diario', () => {
+  const now = localToUtc('2026-12-16', 12 * 60);
+  const today = intervalSlots('2026-12-16', 9 * 60, 60, 10);
+  assert.match(checkPlan({ slots: today, taken: [], dailyLimit: 10, now })!, /ya ha pasado/);
+  const tomorrow = intervalSlots('2026-12-17', 9 * 60, 60, 10);
+  assert.equal(checkPlan({ slots: tomorrow, taken: [], dailyLimit: 10, now }), null);
+  const clash = [localToUtc('2026-12-17', 10 * 60 + 5).getTime()];
+  assert.match(checkPlan({ slots: tomorrow, taken: clash, dailyLimit: 20, now })!, /10:05/);
+  const other = [localToUtc('2026-12-17', 20 * 60).getTime()];
+  assert.match(checkPlan({ slots: tomorrow, taken: other, dailyLimit: 10, now })!, /ya tienes 1 vídeos y tu plan permite 10/);
+});
+
+test('suggestStart: hoy si cabe, si no mañana a las 9:00; con Pro se intercala a las medias', () => {
+  const early = localToUtc('2026-12-16', 7 * 60);
+  assert.deepEqual(suggestStart({ taken: [], n: 10, dailyLimit: 10, now: early }), { date: '2026-12-16', startMin: 9 * 60 });
+  const late = localToUtc('2026-12-16', 16 * 60 + 10);
+  assert.deepEqual(suggestStart({ taken: [], n: 10, dailyLimit: 10, now: late }), { date: '2026-12-16', startMin: 16 * 60 + 30 });
+  const full = intervalSlots('2026-12-17', 9 * 60, 60, 10).map((d) => d.getTime());
+  const night = localToUtc('2026-12-16', 23 * 60 + 30);
+  assert.deepEqual(suggestStart({ taken: full, n: 10, dailyLimit: 10, now: night }), { date: '2026-12-18', startMin: 9 * 60 });
+  assert.deepEqual(suggestStart({ taken: full, n: 10, dailyLimit: 20, now: night }), { date: '2026-12-17', startMin: 9 * 60 + 30 });
+  assert.equal(suggestStart({ taken: [], n: 10, dailyLimit: 0, now: early }), null);
+  // Eligiendo otro día, propone su mejor hora (no la de hoy).
+  assert.deepEqual(suggestStart({ taken: full, n: 10, dailyLimit: 20, now: night, from: '2026-12-17', days: 1 }), { date: '2026-12-17', startMin: 9 * 60 + 30 });
+  assert.deepEqual(suggestStart({ taken: [], n: 10, dailyLimit: 10, now: late, from: '2026-12-19', days: 1 }), { date: '2026-12-19', startMin: 9 * 60 });
 });

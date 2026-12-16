@@ -42,7 +42,7 @@ export default async function ClipPage({ params }: { params: { id: string } }) {
         <h1 style={{ fontSize: 24, overflowWrap: 'anywhere' }}>{clip.file_name ?? 'Vídeo'}</h1>
       </header>
       {clip.status === 'ready' && clip.kind !== 'unknown' && (
-        <a href={`/variantes?clip=${clip.id}`} className="btn" style={{ alignSelf: 'flex-start', fontSize: 13 }}>Ir a generar variantes →</a>
+        <a href={`/proyectos/${clip.id}`} className="btn" style={{ alignSelf: 'flex-start', fontSize: 13 }}>Ver los vídeos del proyecto →</a>
       )}
 
       <ClipVideo url={url.get(clip.storage_path) ?? null}>

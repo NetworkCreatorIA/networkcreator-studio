@@ -1,6 +1,6 @@
 import { createClient } from '@/utils/supabase/server';
-import { scheduleAhead } from '@/utils/autoschedule';
 import { localDate, DEFAULT_TZ } from '@/lib/schedule';
+import { projectName, projectStage, type ProjectStage, type VariantCounts } from '@/lib/project';
 import Nav from '@/app/Nav';
 import AutoRefresh from '@/app/AutoRefresh';
 import Uploader from '@/app/biblioteca/Uploader';
@@ -13,30 +13,41 @@ type Clip = {
   id: string;
   kind: 'broll' | 'talking' | 'unknown';
   file_name: string | null;
+  title: string | null;
   status: string;
   storage_path: string;
   autogen_at: string | null;
   created_at: string;
 };
-type Stats = { ready: number; working: number; scheduled: number; failed: number; thumb: string | null };
+type Stats = VariantCounts & { thumb: string | null; first: string | null };
 
-export default async function InicioPage({ searchParams }: { searchParams: { idea?: string } }) {
+const FILTERS = [
+  { id: 'todos', label: 'Todos' },
+  { id: 'revisar', label: 'Por revisar' },
+  { id: 'programados', label: 'Programados' },
+  { id: 'publicados', label: 'Publicados' },
+] as const;
+type Filter = (typeof FILTERS)[number]['id'];
+const IN_FILTER: Record<Filter, (s: ProjectStage) => boolean> = {
+  todos: () => true,
+  revisar: (s) => s === 'review',
+  programados: (s) => s === 'scheduled',
+  publicados: (s) => s === 'published',
+};
+
+export default async function InicioPage({ searchParams }: { searchParams: { idea?: string; ver?: string } }) {
   const supabase = await createClient();
   const { data: claims } = await supabase.auth.getClaims();
   const userId = claims!.claims.sub as string;
   await supabase.from('studio_profiles').upsert({ user_id: userId }, { onConflict: 'user_id', ignoreDuplicates: true });
 
-  const { data: profile } = await supabase.from('studio_profiles').select('plan, daily_limit').eq('user_id', userId).maybeSingle();
-  // Lo que ya está montado se reparte solo por el calendario.
-  await scheduleAhead(userId, profile?.daily_limit ?? 0);
-
   const [{ data: clips }, { data: variantRows }, { data: last }] = await Promise.all([
     supabase
       .from('studio_clips')
-      .select('id, kind, file_name, status, storage_path, autogen_at, created_at')
+      .select('id, kind, file_name, title, status, storage_path, autogen_at, created_at')
       .order('created_at', { ascending: false })
       .limit(120),
-    supabase.from('studio_variants').select('clip_id, status, output_path').order('created_at', { ascending: true }).limit(3000),
+    supabase.from('studio_variants').select('clip_id, status, output_path, scheduled_for').order('created_at', { ascending: true }).limit(3000),
     supabase
       .from('studio_variants')
       .select('scheduled_for')
@@ -48,18 +59,21 @@ export default async function InicioPage({ searchParams }: { searchParams: { ide
 
   const perClip = new Map<string, Stats>();
   for (const v of variantRows ?? []) {
-    const e = perClip.get(v.clip_id) ?? { ready: 0, working: 0, scheduled: 0, failed: 0, thumb: null };
+    const e = perClip.get(v.clip_id) ?? { ready: 0, working: 0, scheduled: 0, published: 0, failed: 0, thumb: null, first: null };
     if (v.status === 'queued' || v.status === 'rendering') e.working++;
-    else if (v.status === 'failed') e.failed++;
-    else {
-      e.ready++;
-      if (v.status === 'scheduled' || v.status === 'published') e.scheduled++;
-      if (!e.thumb && v.output_path) e.thumb = v.output_path;
-    }
+    else if (v.status in e) e[v.status as keyof VariantCounts]++;
+    if (!e.thumb && v.output_path && v.status !== 'failed') e.thumb = v.output_path;
+    if (v.scheduled_for && (!e.first || v.scheduled_for < e.first)) e.first = v.scheduled_for as string;
     perClip.set(v.clip_id, e);
   }
 
-  const list = (clips ?? []) as Clip[];
+  const all = (clips ?? []) as Clip[];
+  // «Proyecto día N» por orden de subida (el más antiguo es el día 1).
+  const ordinal = new Map(all.map((c, i) => [c.id, all.length - i]));
+  const stageOf = new Map(all.map((c) => [c.id, projectStage(c, perClip.get(c.id))]));
+  const filter: Filter = FILTERS.some((f) => f.id === searchParams.ver) ? (searchParams.ver as Filter) : 'todos';
+  const list = all.filter((c) => IN_FILTER[filter](stageOf.get(c.id)!));
+  const toReview = all.filter((c) => stageOf.get(c.id) === 'review');
   // Miniaturas: el primer vídeo ya montado del proyecto (con su texto); si no, el clip.
   const thumbs = list.map((c) => perClip.get(c.id)?.thumb ?? c.storage_path);
   const signed = new Map<string, string>();
@@ -72,9 +86,9 @@ export default async function InicioPage({ searchParams }: { searchParams: { ide
     ? await supabase.from('studio_ideas').select('id, hook').eq('id', searchParams.idea).neq('status', 'recorded').maybeSingle()
     : { data: null };
 
-  const analyzing = list.filter((c) => c.status === 'uploaded' || c.status === 'processing').length;
+  const analyzing = all.filter((c) => c.status === 'uploaded' || c.status === 'processing').length;
   const rendering = [...perClip.values()].reduce((n, e) => n + e.working, 0);
-  const pending = list
+  const pending = all
     .filter((c) => c.status === 'ready' && c.kind !== 'unknown' && !c.autogen_at && !perClip.has(c.id))
     .map((c) => ({ id: c.id, name: c.file_name ?? 'clip' }));
   const until = last?.scheduled_for ? new Date(last.scheduled_for as string) : null;
@@ -99,9 +113,26 @@ export default async function InicioPage({ searchParams }: { searchParams: { ide
         <p className="muted" style={{ margin: 0, fontSize: 14 }}>
           {untilLabel
             ? <>Tienes vídeos programados hasta el <strong style={{ color: 'var(--text)' }}>{untilLabel}</strong>.</>
-            : 'Crea un proyecto: subes tus clips y nosotros montamos y programamos los vídeos.'}
+            : 'Crea un proyecto: subes un clip, montamos 10 vídeos, los revisas y los programas.'}
         </p>
       </section>
+
+      {toReview.length > 0 && (
+        <a href={toReview.length === 1 ? `/proyectos/${toReview[0].id}` : '/inicio?ver=revisar#proyectos'} className="card"
+          style={{ display: 'flex', alignItems: 'center', gap: 12, textDecoration: 'none', color: 'var(--text)',
+            borderColor: 'rgba(143,208,255,.45)', background: 'rgba(143,208,255,.07)' }}>
+          <span aria-hidden style={{ width: 10, height: 10, borderRadius: 10, background: '#8fd0ff', boxShadow: '0 0 10px #8fd0ff', flex: 'none' }} />
+          <span style={{ display: 'flex', flexDirection: 'column', gap: 2, flex: 1, minWidth: 0 }}>
+            <strong style={{ fontSize: 15 }}>
+              {toReview.length === 1
+                ? `${projectName(toReview[0].title, ordinal.get(toReview[0].id)!)} está listo para revisar`
+                : `${toReview.length} proyectos listos para revisar`}
+            </strong>
+            <span className="muted" style={{ fontSize: 13 }}>Míralos, quita los que no te gusten y dales el visto bueno para programarlos.</span>
+          </span>
+          <span aria-hidden style={{ fontSize: 20, color: '#8fd0ff' }}>›</span>
+        </a>
+      )}
 
       <nav aria-label="Atajos" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 10 }}>
         <Shortcut href="/ideas" label="Ideas para grabar" icon={<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z" />} />
@@ -112,27 +143,43 @@ export default async function InicioPage({ searchParams }: { searchParams: { ide
       <Uploader userId={userId} idea={idea} />
 
       <section style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <h2 style={{ fontSize: 20 }}>Proyectos</h2>
+        <h2 id="proyectos" style={{ fontSize: 20 }}>Tus proyectos</h2>
+        {all.length > 0 && (
+          <nav aria-label="Filtrar proyectos" style={{ display: 'flex', gap: 8, overflowX: 'auto', margin: '0 -20px', padding: '0 20px 2px' }}>
+            {FILTERS.map((f) => {
+              const n = all.filter((c) => IN_FILTER[f.id](stageOf.get(c.id)!)).length;
+              return (
+                <a key={f.id} className="chip" href={f.id === 'todos' ? '/inicio#proyectos' : `/inicio?ver=${f.id}#proyectos`}
+                  aria-current={filter === f.id ? 'true' : undefined} style={{ flex: 'none', textDecoration: 'none' }}>
+                  {f.label}{f.id !== 'todos' && n ? ` · ${n}` : ''}
+                </a>
+              );
+            })}
+          </nav>
+        )}
         {list.length === 0 ? (
-          <p className="muted" style={{ margin: 0 }}>Aún no hay ninguno. Toca «Nuevo proyecto» y sube 2 o 3 clips.</p>
+          <p className="muted" style={{ margin: 0 }}>
+            {all.length ? 'Ningún proyecto en este apartado.' : 'Aún no hay ninguno. Toca «Nuevo proyecto» y sube 2 o 3 clips.'}
+          </p>
         ) : (
           <div className="grid-916">
             {list.map((c) => {
               const st = perClip.get(c.id);
               const path = st?.thumb ?? c.storage_path;
               const url = signed.get(path);
-              const badge = badgeFor(c, st);
+              const stage = stageOf.get(c.id)!;
+              const badge = badgeFor(stage, st);
               const when = new Intl.DateTimeFormat('es-ES', { timeZone: DEFAULT_TZ, day: 'numeric', month: 'short' }).format(new Date(c.created_at));
               const media = (
                 <div className="tile-media">
                   {url && <video src={`${url}#t=0.6`} muted playsInline preload="metadata" />}
-                  <span className="tile-badge">{badge}</span>
+                  <span className="tile-badge" style={stage === 'review' ? { background: '#8fd0ff', color: '#08081e' } : undefined}>{badge}</span>
                 </div>
               );
               const caption = (
                 <span style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-                  <span style={{ fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {c.file_name ?? 'clip'}
+                  <span style={{ fontSize: 14, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {projectName(c.title, ordinal.get(c.id)!)}
                   </span>
                   <span className="muted" style={{ fontSize: 12 }}>
                     {when} · {c.kind === 'talking' ? 'Hablando' : c.kind === 'broll' ? 'De fondo' : 'Por clasificar'}
@@ -149,7 +196,7 @@ export default async function InicioPage({ searchParams }: { searchParams: { ide
                 );
               }
               return (
-                <a key={c.id} className="tile" href={st ? `/variantes?clip=${c.id}` : `/biblioteca/${c.id}`}>
+                <a key={c.id} className="tile" href={`/proyectos/${c.id}`}>
                   {media}
                   {caption}
                 </a>
@@ -162,14 +209,20 @@ export default async function InicioPage({ searchParams }: { searchParams: { ide
   );
 }
 
-function badgeFor(c: Clip, st?: Stats) {
-  if (c.status === 'uploaded' || c.status === 'processing') return 'Analizando…';
-  if (c.status === 'failed') return 'No se ha podido leer';
-  if (c.kind === 'unknown') return '¿De fondo o hablando?';
-  if (!st) return 'Creando 10 vídeos…';
-  if (st.working) return `Montando ${st.ready}/${st.ready + st.working}`;
-  if (st.scheduled === st.ready && st.ready) return `${st.ready} vídeos · programados`;
-  return `${st.ready} vídeos listos`;
+const shortDay = (iso: string) =>
+  new Intl.DateTimeFormat('es-ES', { timeZone: DEFAULT_TZ, weekday: 'short', day: 'numeric' }).format(new Date(iso)).replace('.', '');
+
+function badgeFor(stage: ProjectStage, st?: Stats) {
+  switch (stage) {
+    case 'analyzing': return 'Analizando…';
+    case 'failed': return 'No se ha podido leer';
+    case 'classify': return '¿De fondo o hablando?';
+    case 'creating': return 'Creando 10 vídeos…';
+    case 'rendering': return `Montando ${st!.ready}/${st!.ready + st!.working}`;
+    case 'review': return `✓ ${st!.ready} listos · revisar`;
+    case 'scheduled': return `Programado · ${shortDay(st!.first!)}`;
+    case 'published': return 'Publicado';
+  }
 }
 
 function Shortcut({ href, label, icon }: { href: string; label: string; icon: React.ReactNode }) {

@@ -184,8 +184,8 @@ async function createVariants(supabase: Supa, userId: string, input: GenerateInp
     const jobErr = (await admin.from('studio_jobs').insert(jobs)).error;
     if (jobErr) throw new Error(jobErr.message);
 
-    revalidatePath('/variantes');
-    revalidatePath('/calendario');
+    revalidatePath(`/proyectos/${input.clipId}`);
+    revalidatePath('/inicio');
     return { ok: true, created: created.length };
   }
 }

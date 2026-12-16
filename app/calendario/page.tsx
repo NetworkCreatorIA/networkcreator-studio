@@ -1,5 +1,4 @@
 import { createClient } from '@/utils/supabase/server';
-import { scheduleAhead } from '@/utils/autoschedule';
 import { buildCaption } from '@/lib/hashtags';
 import { addDays, localDate, localToUtc, DEFAULT_TZ } from '@/lib/schedule';
 import Nav from '@/app/Nav';
@@ -26,7 +25,6 @@ export default async function CalendarioPage({ searchParams }: { searchParams: {
   const userId = claims!.claims.sub as string;
   const { data: profile } = await supabase.from('studio_profiles').select('plan, daily_limit').eq('user_id', userId).maybeSingle();
   const limit = profile?.daily_limit ?? 0;
-  await scheduleAhead(userId, limit);
 
   const today = localDate(new Date());
   const days = Array.from({ length: DAYS }, (_, i) => addDays(today, i));
@@ -65,13 +63,13 @@ export default async function CalendarioPage({ searchParams }: { searchParams: {
   return (
     <main className="wrap">
       <Nav active="calendario" />
-      <AutoRefresh active={(working ?? 0) > 0} everyMs={15000} label={`Montando ${working} vídeo${working === 1 ? '' : 's'}… se programan solos`} />
+      <AutoRefresh active={(working ?? 0) > 0} everyMs={15000} label={`Montando ${working} vídeo${working === 1 ? '' : 's'}…`} />
       <section style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
         <h1 style={{ fontSize: 28 }}>Calendario</h1>
         <p className="muted" style={{ margin: 0, fontSize: 14 }}>
           {limit
-            ? `${limit} vídeos al día, de 9:00 a 21:00. ${covered} de los próximos ${DAYS} días tienen vídeos.`
-            : 'Activa un plan para que tus vídeos se programen solos.'}
+            ? `Hasta ${limit} vídeos al día. ${covered} de los próximos ${DAYS} días tienen vídeos programados.`
+            : 'Activa un plan para programar tus vídeos.'}
         </p>
       </section>
 
@@ -108,9 +106,9 @@ export default async function CalendarioPage({ searchParams }: { searchParams: {
         {list.length === 0 ? (
           <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'flex-start' }}>
             <p className="muted" style={{ margin: 0, fontSize: 14 }}>
-              Este día está vacío. Sube más clips y se rellena solo: cada clip son 10 vídeos.
+              Este día está vacío. Revisa un proyecto y dale el visto bueno para programar sus 10 vídeos aquí.
             </p>
-            <a className="btn btn-primary" href="/inicio">Nuevo proyecto</a>
+            <a className="btn btn-primary" href="/inicio?ver=revisar#proyectos">Ver proyectos por revisar</a>
           </div>
         ) : (
           <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>

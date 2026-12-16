@@ -72,41 +72,90 @@ export function addDays(date: string, n: number) {
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
 }
 
+// ---------------------------------------------------------------------------
+// Programar un proyecto con el visto bueno del usuario: elige día, hora de
+// empezar y cada cuánto sale un reel. Puede pasar de medianoche (se publican
+// aunque esté durmiendo).
+// ---------------------------------------------------------------------------
+
+/** Cada cuánto sale un reel (minutos). */
+export const INTERVALS = [30, 60, 90, 120] as const;
+export const RECOMMENDED_EVERY = 60;
+export const RECOMMENDED_START = 9 * 60;
+/** Margen mínimo entre dos vídeos de la misma cuenta. */
+export const MIN_GAP_MIN = 10;
+
+/** `n` instantes desde `startMin` (hora local de `date`) cada `everyMin` minutos. */
+export function intervalSlots(date: string, startMin: number, everyMin: number, n: number, tz = DEFAULT_TZ) {
+  return Array.from({ length: Math.max(0, n) }, (_, i) => localToUtc(date, startMin + i * everyMin, tz));
+}
+
+const hhmmTz = (at: Date, tz: string) =>
+  new Intl.DateTimeFormat('es-ES', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at);
+
 /**
- * Reparte las variantes listas por los próximos días: cada día hasta
- * `dailyLimit` vídeos, en sus horas libres (hoy solo las que aún no han
- * pasado), alternando clips dentro de cada día. Puro.
- * `taken`: instantes (ms) ya ocupados por vídeos programados.
+ * ¿Se puede programar así? Devuelve el motivo si no (en castellano, para el
+ * usuario) o null. `taken`: instantes (ms) ya programados en la cuenta.
  */
-export function planAhead<T extends { clip_id: string }>(opts: {
-  ready: T[];
+export function checkPlan(opts: { slots: Date[]; taken: number[]; dailyLimit: number; now: Date; tz?: string }): string | null {
+  const { slots, taken, dailyLimit, now, tz = DEFAULT_TZ } = opts;
+  if (!slots.length) return 'Elige al menos un vídeo.';
+  if (slots[0].getTime() < now.getTime() + 5 * 60000) return 'Esa hora ya ha pasado. Elige una hora más tarde u otro día.';
+  for (const s of slots) {
+    const hit = taken.find((t) => Math.abs(t - s.getTime()) < MIN_GAP_MIN * 60000);
+    if (hit !== undefined) return `Choca con otro vídeo que ya sale a las ${hhmmTz(new Date(hit), tz)}. Empieza más tarde u otro día.`;
+  }
+  const perDay = new Map<string, number>();
+  for (const t of taken) perDay.set(localDate(new Date(t), tz), (perDay.get(localDate(new Date(t), tz)) ?? 0) + 1);
+  const mine = new Map<string, number>();
+  for (const s of slots) mine.set(localDate(s, tz), (mine.get(localDate(s, tz)) ?? 0) + 1);
+  for (const [day, n] of mine) {
+    const before = perDay.get(day) ?? 0;
+    if (before + n > dailyLimit) {
+      const label = new Intl.DateTimeFormat('es-ES', { timeZone: tz, weekday: 'long', day: 'numeric' }).format(localToUtc(day, 12 * 60, tz));
+      return before
+        ? `El ${label} ya tienes ${before} vídeos y tu plan permite ${dailyLimit} al día. Elige otro día.`
+        : `Tu plan permite ${dailyLimit} vídeos al día y aquí caen ${n} el ${label}. Elige otro intervalo.`;
+    }
+  }
+  return null;
+}
+
+/**
+ * Primera propuesta que cabe, desde hoy: a las 9:00; si ese día ya hay otro
+ * proyecto, intercalado a las medias (9:30, 10:30…) o justo después del
+ * último; si hoy ya es tarde, en la próxima media hora.
+ */
+export function suggestStart(opts: {
   taken: number[];
+  n: number;
   dailyLimit: number;
   now: Date;
+  everyMin?: number;
   days?: number;
+  /** Empezar a buscar este día ('YYYY-MM-DD') en vez de hoy. */
+  from?: string;
   tz?: string;
-}): { item: T; at: Date }[] {
-  const { ready, dailyLimit, now, days = 60, tz = DEFAULT_TZ } = opts;
-  if (dailyLimit <= 0 || !ready.length) return [];
-  const taken = new Set(opts.taken);
+}): { date: string; startMin: number } | null {
+  const { taken, n, dailyLimit, now, everyMin = RECOMMENDED_EVERY, days = 30, tz = DEFAULT_TZ } = opts;
+  if (n <= 0 || dailyLimit <= 0) return null;
   const today = localDate(now, tz);
-  let pool = [...ready];
-  const out: { item: T; at: Date }[] = [];
-  for (let d = 0; d < days && pool.length; d++) {
-    const date = addDays(today, d);
-    const slots = daySlots(date, dailyLimit, { tz });
-    const used = slots.filter((s) => taken.has(s.getTime())).length;
-    // Por si había vídeos a otras horas ese día (programados a mano o con otro plan).
+  const first = opts.from && opts.from > today ? opts.from : today;
+  const up = (m: number, step: number) => Math.ceil(m / step) * step;
+  for (let i = 0; i < days; i++) {
+    const date = addDays(first, i);
+    const d = date === today ? 0 : 1;
     const dayStart = localToUtc(date, 0, tz).getTime();
     const dayEnd = localToUtc(date, 24 * 60, tz).getTime();
-    const busy = Math.max(used, [...taken].filter((t) => t >= dayStart && t < dayEnd).length);
-    const open = slots.filter((s) => !taken.has(s.getTime()) && s.getTime() > now.getTime() + 5 * 60000);
-    const n = Math.min(open.length, dailyLimit - busy);
-    if (n <= 0) continue;
-    const pick = interleaveByClip(pool, n);
-    const chosen = new Set(pick);
-    pool = pool.filter((x) => !chosen.has(x));
-    pick.forEach((item, i) => out.push({ item, at: open[i] }));
+    const lastOfDay = taken.filter((t) => t >= dayStart && t < dayEnd).sort((a, b) => b - a)[0];
+    const earliest = d === 0 ? Math.max(RECOMMENDED_START, up((now.getTime() - dayStart) / 60000 + 15, 30)) : RECOMMENDED_START;
+    const candidates = [earliest, earliest + 30, earliest + 15, earliest + 45];
+    if (lastOfDay !== undefined) candidates.push(up((lastOfDay - dayStart) / 60000 + everyMin, 5));
+    for (const start of candidates) {
+      if (start > 23 * 60) continue;
+      const slots = intervalSlots(date, start, everyMin, n, tz);
+      if (!checkPlan({ slots, taken, dailyLimit, now, tz })) return { date, startMin: start };
+    }
   }
-  return out;
+  return null;
 }
