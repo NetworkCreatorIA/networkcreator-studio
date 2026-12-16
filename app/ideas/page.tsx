@@ -15,7 +15,7 @@ export default async function IdeasPage() {
       .order('created_at', { ascending: false })
       .limit(60),
   ]);
-  if (!isProfileComplete(profile as ContentProfile | null)) redirect('/perfil');
+  if (!isProfileComplete(profile as ContentProfile | null)) redirect('/bienvenida?paso=2');
 
   const list = (ideas ?? []) as IdeaRow[];
   const order = { saved: 0, new: 1, recorded: 2, discarded: 3 } as const;

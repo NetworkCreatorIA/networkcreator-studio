@@ -7,7 +7,7 @@ import { aboutLevel, countWords, MAX_ABOUT_CHARS, MAX_TOPICS, MIN_DESCRIPTION_WO
 
 type Initial = { content_description: string; topics: string[]; tone: string; audience: string; instagram_handle: string; about: string };
 
-export default function ProfileForm({ initial, firstTime }: { initial: Initial; firstTime: boolean }) {
+export default function ProfileForm({ initial, firstTime, next, cta }: { initial: Initial; firstTime: boolean; next?: string; cta?: string }) {
   const router = useRouter();
   const [desc, setDesc] = useState(initial.content_description);
   const [topics, setTopics] = useState<string[]>(initial.topics);
@@ -43,7 +43,8 @@ export default function ProfileForm({ initial, firstTime }: { initial: Initial; 
       if (!r.ok) return setErrors(r.errors);
       setErrors([]);
       setSaved(true);
-      if (firstTime) router.push('/inicio');
+      if (next) router.push(next);
+      else if (firstTime) router.push('/inicio');
       else router.refresh();
     });
 
@@ -148,7 +149,7 @@ export default function ProfileForm({ initial, firstTime }: { initial: Initial; 
         </ul>
       )}
       <button type="button" className="btn btn-primary" onClick={submit} disabled={pending}>
-        {pending ? 'Guardando…' : firstTime ? 'Guardar y ver ideas' : 'Guardar'}
+        {pending ? 'Guardando…' : cta ?? (firstTime ? 'Guardar y ver ideas' : 'Guardar')}
       </button>
       {saved && !firstTime && <p role="status" style={{ margin: 0, fontSize: 13, color: '#8fd0ff' }}>Guardado.</p>}
     </div>
