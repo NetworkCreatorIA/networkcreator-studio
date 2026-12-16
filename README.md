@@ -41,6 +41,8 @@ con su cuenta de siempre. Todas las tablas nuevas llevan el prefijo `studio_`.
 
 ## Puesta en marcha
 
+Lista completa para dejarlo en producción: [docs/PUESTA_EN_MARCHA.md](docs/PUESTA_EN_MARCHA.md).
+
 1. La migración `supabase/migrations/0001_studio.sql` ya está aplicada.
 2. Copiar `.env.example` a `.env.local` y rellenarlo.
 3. `npm install`, luego `npm run dev`.
