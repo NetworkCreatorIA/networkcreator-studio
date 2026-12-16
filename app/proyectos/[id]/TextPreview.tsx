@@ -51,7 +51,7 @@ export default function TextPreview({
   const halo = dark ? '0 0 6px rgba(255,255,255,.75), 0 0 2px rgba(255,255,255,.9)' : '0 0 6px rgba(0,0,0,.55), 0 3px 6px rgba(0,0,0,.45)';
   const set = fontSet(font ?? 'gruesa');
   const FONT: Record<PreviewLine['kind'], Face> = { small: set.small, link: set.link, big: set.big, serif: set.serif, band: set.small, list: set.small };
-  const caps = (l: PreviewLine, t: string) => upper(t, set.allCaps || (l.kind === 'big' && set.caps));
+  const caps = (l: PreviewLine, t: string) => upper(t, l.kind !== 'serif' && (set.allCaps || (l.kind === 'big' && set.caps)));
   const final = resolveLayout(layout, font);
   const hookLayout: LayoutKey = kind === 'talking' ? (final === 'franja' || final === 'serif' ? final : 'titular') : final;
   const lines = kind === 'talking'

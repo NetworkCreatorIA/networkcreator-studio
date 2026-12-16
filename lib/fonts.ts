@@ -35,7 +35,7 @@ export type FontSet = {
   serifKey: Face;
   /** La palabra grande va en mayúsculas. */
   caps?: boolean;
-  /** Todo el texto en mayúsculas (ninguna lo usa ahora). */
+  /** Todo el texto en mayúsculas (todas las sans: en minúsculas queda flojo, Marc 17-12-2026). */
   allCaps?: boolean;
   /** Fuerza la maquetación serif (la letra es la serif). */
   serifOnly?: boolean;
@@ -57,11 +57,11 @@ const face = (family: string, weight: number, k: number, win: number, css: strin
 // Como mucho 2 familias por vídeo: si la pequeña no es Inter, la palabra de
 // enlace va en la misma pequeña en cursiva (libass la inclina si no hay cursiva).
 const sans = (label: string, small: Face, big: Face, extra: Partial<FontSet> = {}): FontSet => ({
-  label, small, big, link: small === INTER_SB ? INTER_LINK : { ...small, italic: true }, serif: ISERIF, serifKey: ISERIF_I, ...extra,
+  label, small, big, link: small === INTER_SB ? INTER_LINK : { ...small, italic: true }, serif: ISERIF, serifKey: ISERIF_I, caps: true, allCaps: true, ...extra,
 });
 // Serif: la frase en serif; los subtítulos de los hablados, en Inter (2 familias).
 const serifSet = (label: string, serif: Face, serifKey: Face): FontSet => ({
-  label, small: INTER_SB, link: INTER_LINK, big: INTER_XB, serif, serifKey, serifOnly: true,
+  label, small: INTER_SB, link: INTER_LINK, big: INTER_XB, serif, serifKey, serifOnly: true, caps: true, allCaps: true,
 });
 
 // Factores medidos con fontTools (ojo de la letra igual que la base y sin pasar
@@ -77,13 +77,13 @@ export const FONT_SETS = {
   // Base de la guía: Inter SemiBold pequeño + Montserrat ExtraBold grande.
   gruesa: sans('Gruesa', INTER_SB, MONT_XB),
   // «Mayúsculas con brillo»: Montserrat Black, la clave en mayúsculas.
-  negra: sans('Negra', INTER_SB, face('Montserrat', 900, 1, 1.562, 'NC Montserrat'), { caps: true }),
+  negra: sans('Negra', INTER_SB, face('Montserrat', 900, 1, 1.562, 'NC Montserrat')),
   // TikTok Sans: el subtítulo «nativo» (el del vídeo de 180 k).
   nativa: sans('Nativa', TIKTOK_SB, face('TikTok Sans', 800, 1, 1.36, 'NC TikTok')),
   // «Palabra a palabra»: Poppins; en los hablados, una palabra cada vez.
   redonda: sans('Redonda', POPPINS_SB, face('Poppins', 700, 1.24, 1.762, 'NC Poppins'), { perWord: true }),
   // Anton: ganchos en mayúsculas de alta energía.
-  impacto: sans('Impacto', INTER_SB, face('Anton', 400, 1, 1.733, 'NC Anton'), { caps: true }),
+  impacto: sans('Impacto', INTER_SB, face('Anton', 400, 1, 1.733, 'NC Anton')),
   // «Tres niveles»: Inter Display grande y enlace en Instrument Serif cursiva.
   display: sans('Display', INTER_SB, face('Inter Display', 700, 0.87, 1.21, 'NC Inter Display'), { link: { ...ISERIF_I, k: 1.15 } }),
   // Serif fina tipo Edits (Instrument Serif; la clave en cursiva).
@@ -96,14 +96,14 @@ export const FONT_SETS = {
   // ── Alternativas para variar (≈ 20 %) ──
   limpia: sans('Limpia', DMSANS_SB, face('DM Sans', 800, 1.03, 1.322, 'NC DM Sans')),
   premium: sans('Premium', JAKARTA_SB, face('Plus Jakarta Sans', 800, 1.19, 1.652, 'NC Jakarta')),
-  espartana: sans('Espartana', INTER_SB, face('League Spartan', 800, 1, 1.49, 'NC Spartan'), { caps: true }),
+  espartana: sans('Espartana', INTER_SB, face('League Spartan', 800, 1, 1.49, 'NC Spartan')),
   contundente: sans('Contundente', INTER_SB, face('Archivo Black', 400, 1, 1.347, 'NC Archivo Black')),
   moderna: sans('Moderna', INTER_SB, face('Bricolage Grotesque', 800, 1.16, 1.56, 'NC Bricolage')),
   cifras: sans('Cifras', MANROPE_SB, face('Outfit', 700, 1.02, 1.26, 'NC Outfit')),
   tecno: sans('Tecno', INTER_SB, face('Space Grotesk', 600, 1.17, 1.442, 'NC Space Grotesk')),
   pantalla: sans('Pantalla', INTER_SB, face('Sora', 600, 1.13, 1.54, 'NC Sora')),
-  condensada: sans('Condensada', INTER_SB, face('Oswald', 600, 1, 1.702, 'NC Oswald'), { caps: true }),
-  lujo: sans('Lujo', INTER_SB, face('Bodoni Moda', 700, 0.92, 1.525, 'NC Bodoni'), { caps: true }),
+  condensada: sans('Condensada', INTER_SB, face('Oswald', 600, 1, 1.702, 'NC Oswald')),
+  lujo: sans('Lujo', INTER_SB, face('Bodoni Moda', 700, 0.92, 1.525, 'NC Bodoni')),
   atrevida: sans('Atrevida', INTER_SB, face('Syne', 800, 0.86, 1.45, 'NC Syne')),
   ancha: sans('Ancha', INTER_SB, face('Unbounded', 800, 1, 1.548, 'NC Unbounded')),
   fuerte: serifSet('Serif fuerte',

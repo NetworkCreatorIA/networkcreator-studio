@@ -37,7 +37,7 @@ test('texto de fondo: 1080x1920, acento en la palabra clave y sin etiquetas inye
   assert.ok(!ass.includes('\\pos(0,0)'), 'el texto ha colado una etiqueta ASS');
   const big = dialogues(ass).filter((l) => l.includes(',Big,'));
   assert.equal(big.length, 2); // brillo + palabra
-  assert.ok(big.every((l) => l.endsWith('}habla') && l.includes('&H000DEBFC&')));
+  assert.ok(big.every((l) => l.endsWith('}HABLA') && l.includes('&H000DEBFC&')));
 });
 
 test('todas las maquetaciones generan texto y duran todo el vídeo', () => {
@@ -60,18 +60,18 @@ test('sin caja maciza: la "caja" antigua sale como franja negra arriba (formato 
   const band = ass.split('\n').filter((l) => l.startsWith('Dialogue: 1'));
   assert.equal(band.length, 2); // cortado por el sentido: "Tu rutina" / "decide tu año"
   assert.ok(band.every((l) => l.includes(',Band,')));
-  assert.match(band[1], /decide tu \{\\1c&H000DEBFC&\}año/);
+  assert.match(band[1], /DECIDE TU \{\\1c&H000DEBFC&\}AÑO/);
 });
 
 test('titular (formato A): frase pequeña, enlace en cursiva y palabra enorme', () => {
   const ev = textEvents({ text: 'Lo que nadie te cuenta del éxito', keyword: 'éxito', layout: 'titular', start: 0, end: 3, anchorY: 860 });
   const main = ev.filter((l) => l.startsWith('Dialogue: 1'));
-  assert.ok(main.some((l) => l.includes(',Link,') && l.endsWith('del')));
+  assert.ok(main.some((l) => l.includes(',Link,') && l.endsWith('DEL')));
   const sizes = main.map((l) => Number(/\\fs(\d+)/.exec(l)[1]));
   assert.ok(Math.max(...sizes) > 2.5 * Math.min(...sizes));
 });
 
-test('subtítulos: en minúsculas, a la altura del pecho y palabra grande solo al final de la frase', () => {
+test('subtítulos: en mayúsculas, a la altura del pecho y palabra grande solo al final de la frase', () => {
   const words = ['Hoy', 'quiero', 'contaros', 'algo', 'importante', 'sobre', 'Instagram'].map((t, i) => W(t, i * 0.5, i * 0.5 + 0.45));
   const chunks = chunkWords(words);
   const keys = planKeywords(chunks);
@@ -79,7 +79,7 @@ test('subtítulos: en minúsculas, a la altura del pecho y palabra grande solo a
   const ass = talkingAss({ chunks, accent: ACCENTS.dorado });
   const lines = dialogues(ass);
   assert.ok(lines.some((l) => l.includes(',Small,') && /\\move\(540,1070,540,1060/.test(l)));
-  assert.ok(lines.filter((l) => l.includes(',Small,')).every((l) => !/[A-ZÁÉÍÓÚ]/.test(l.slice(l.lastIndexOf('}') + 1))));
+  assert.ok(lines.filter((l) => l.includes(',Small,')).every((l) => !/[a-záéíóú]/.test(l.slice(l.lastIndexOf('}') + 1))));
   assert.ok(lines.some((l) => l.includes(',Big,') && l.includes('&H0059D4F0&')));
 });
 
@@ -266,6 +266,6 @@ test('redonda: en los vídeos hablando, los subtítulos salen palabra a palabra'
   const ev = ass.split('\n').filter((l) => l.startsWith('Dialogue:'));
   assert.equal(ev.length, 3);
   assert.match(ev[0], /^Dialogue: 1,0:00:00.50,0:00:00.80,Small,/);
-  assert.match(ev[2], /\\1c&H000DEBFC&.*cambia$/);
+  assert.match(ev[2], /\\1c&H000DEBFC&.*CAMBIA$/);
   assert.match(ass, /Style: Small,Poppins,60,.*?,600,0,0,0,143,143,/);
 });

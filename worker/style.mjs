@@ -190,7 +190,7 @@ export function textEvents({ text, keyword, accent = ACCENTS.amarillo, ink = INK
   const ev = [];
   let delay = 0;
   lines.forEach((l, li) => {
-    l = { ...l, parts: l.parts.map((p) => ({ ...p, text: up(p.text) })) };
+    l = l.kind === 'serif' ? l : { ...l, parts: l.parts.map((p) => ({ ...p, text: up(p.text) })) };
     const text = l.parts.map((p) => p.text).join(' ');
     if (l.kind === 'list') {
       // Fija desde el primer fotograma; la última línea (la que remata) en el acento, sin brillo.
@@ -325,7 +325,7 @@ export function talkingAss({ chunks, accent = ACCENTS.amarillo, ink = INKS.blanc
         const col = i === k ? `\\1c${assColor(accent)}` : '';
         events.push(
           `Dialogue: 1,${assTime(a)},${assTime(b)},Small,,0,0,0,,` +
-            `{\\an5\\pos(${CX},${subY})\\fs${size}${col}\\fscx${Math.round(set.small.k * 108)}\\fscy${Math.round(set.small.k * 108)}\\t(0,140,\\fscx${Math.round(set.small.k * 100)}\\fscy${Math.round(set.small.k * 100)})\\blur3\\t(0,140,\\blur1.5)}${w.text}`
+            `{\\an5\\pos(${CX},${subY})\\fs${size}${col}\\fscx${Math.round(set.small.k * 108)}\\fscy${Math.round(set.small.k * 108)}\\t(0,140,\\fscx${Math.round(set.small.k * 100)}\\fscy${Math.round(set.small.k * 100)})\\blur3\\t(0,140,\\blur1.5)}${upper(w.text, set.allCaps)}`
         );
       });
       return;

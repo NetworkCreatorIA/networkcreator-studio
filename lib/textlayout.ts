@@ -122,10 +122,13 @@ export function wrapWords(words: string[], maxChars: number, maxLines = 4, break
   return lines;
 }
 
-/** Tamaño de la palabra grande para que no pase de 900 px (Montserrat ExtraBold ≈ 0,68 em por letra). */
+/** Ancho de las mayúsculas respecto a las minúsculas: el texto sans va siempre en mayúsculas. */
+export const CAPS_W = 0.85;
+
+/** Tamaño de la palabra grande para que no pase de 900 px (Montserrat ExtraBold en mayúsculas ≈ 0,8 em por letra). */
 export function bigSize(word: string, max = 160, min = 96): number {
   const n = Math.max(1, [...String(word)].length);
-  return Math.max(min, Math.min(max, Math.floor(MAX_TEXT_W / (n * 0.68))));
+  return Math.max(min, Math.min(max, Math.floor(MAX_TEXT_W / (n * 0.8))));
 }
 
 export type Part = { text: string; key: boolean };
@@ -195,8 +198,10 @@ export function layoutText(opts: {
   // Lista: una idea por línea, Inter 600 sin caja; la última línea remata en el
   // color de acento. Aparece fija desde el primer fotograma.
   if (isList(opts.text)) {
+    // Una idea por línea: en mayúsculas no se parte, se baja la letra (mínimo 44).
     const lines = wrapWords(words, 30, MAX_LINES, breaks);
-    const size = Math.max(MIN_TEXT, Math.round((lines.length > 7 ? 46 : 54) * scale));
+    const longest = Math.max(...lines.map((l) => l.join(' ').length));
+    const size = Math.max(MIN_TEXT, Math.min(Math.round((lines.length > 7 ? 46 : 54) * scale), Math.floor(MAX_TEXT_W / (longest * 0.72))));
     const lh = Math.round(size * 1.3);
     const h = lines.length * lh;
     let y = Math.round(top ? anchorY : anchorY - h / 2);
@@ -212,7 +217,7 @@ export function layoutText(opts: {
   }
 
   if (layout === 'franja') {
-    const lines0 = wrapWords(words, 30, 3, breaks);
+    const lines0 = wrapWords(words, Math.round(30 * CAPS_W), 3, breaks);
     const size = lines0.length > 2 ? 44 : 50;
     const lh = Math.round(size * 1.28);
     stack(lines0, 0, Math.round(BAND_TEXT_Y - (lines0.length * lh) / 2), size, lh, 'band');
@@ -238,8 +243,8 @@ export function layoutText(opts: {
     const big = Math.round(bigSize(words[k], 200 * scale, 120 * scale));
     const gap = 6;
     const beforeEnd = link >= 0 ? link : k;
-    const bl = wrapWords(words.slice(0, beforeEnd), 24, 2, breaks, 0);
-    const al = wrapWords(words.slice(k + 1), 24, 2, breaks, k + 1);
+    const bl = wrapWords(words.slice(0, beforeEnd), Math.round(24 * CAPS_W), 2, breaks, 0);
+    const al = wrapWords(words.slice(k + 1), Math.round(24 * CAPS_W), 2, breaks, k + 1);
     const h = bl.length * lhS + (link >= 0 ? lhL : 0) + gap + big + gap + al.length * lhS;
     let y = stack(bl, 0, place(h), small, lhS, 'small');
     if (link >= 0) {
@@ -256,8 +261,8 @@ export function layoutText(opts: {
   // bloque / palabra (y titular sin palabra clave).
   const small = Math.max(MIN_TEXT, Math.round(76 * scale));
   const big = Math.round(bigSize(k >= 0 ? words[k] : '', 210 * scale, 120 * scale));
-  const bl = wrapWords(k >= 0 ? words.slice(0, k) : words, 22, 3, breaks, 0);
-  const al = wrapWords(k >= 0 ? words.slice(k + 1) : [], 22, 2, breaks, k + 1);
+  const bl = wrapWords(k >= 0 ? words.slice(0, k) : words, Math.round(22 * CAPS_W), 3, breaks, 0);
+  const al = wrapWords(k >= 0 ? words.slice(k + 1) : [], Math.round(22 * CAPS_W), 2, breaks, k + 1);
   const lh = Math.round(small * 1.18);
   const gap = 8;
   const h = bl.length * lh + (k >= 0 ? big + gap * 2 : 0) + al.length * lh;
