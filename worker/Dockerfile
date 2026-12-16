@@ -65,6 +65,7 @@ ENV NODE_ENV=production \
 # Comprobación al construir: carga los módulos y las herramientas responden.
 RUN node -e "await import('/app/worker/style.mjs'); await import('/app/worker/classify.mjs')" \
  && fc-match --format='%{family[0]} %{weight}' 'Montserrat:weight=205' | grep -q '^Montserrat 205' \
+ && fc-match --format='%{family[0]}' 'Instrument Serif' | grep -q '^Instrument Serif' \
  && ffmpeg -hide_banner -filters | grep -q ' ass ' \
  && whisper-cli --help > /dev/null 2>&1
 

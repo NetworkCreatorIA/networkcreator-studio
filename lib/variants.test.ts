@@ -68,6 +68,6 @@ test('aspecto: dos variantes seguidas nunca empiezan igual y el amarillo sale en
       assert.notEqual(a.motion, b.motion);
     }
     assert.ok(plan.filter((v) => v.look.accent === 'amarillo').length >= 5, `seed ${seed}`);
-    assert.equal(new Set(plan.map((v) => v.look.layout)).size, 4);
+    assert.equal(new Set(plan.map((v) => v.look.layout)).size, 5);
   }
 });

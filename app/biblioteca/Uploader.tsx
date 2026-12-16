@@ -21,6 +21,7 @@ export default function Uploader({ userId, idea }: { userId: string; idea?: { id
   const [kind, setKind] = useState<Kind>('broll');
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
+  const [open, setOpen] = useState(false);
 
   function pick(k: Kind) {
     setKind(k);
@@ -58,8 +59,9 @@ export default function Uploader({ userId, idea }: { userId: string; idea?: { id
 
     setErrors(errs);
     setProgress(null);
+    setOpen(false);
     if (input.current) input.current.value = '';
-    if (idea && !errs.length) router.push('/variantes');
+    if (idea && !errs.length) router.push('/inicio');
     else router.refresh();
   }
 
@@ -79,32 +81,38 @@ export default function Uploader({ userId, idea }: { userId: string; idea?: { id
             {errors.map((e) => <li key={e}>{e}</li>)}
           </ul>
         )}
-        <a href="/biblioteca" className="muted" style={{ fontSize: 13 }}>Cancelar</a>
+        <a href="/inicio" className="muted" style={{ fontSize: 13 }}>Cancelar</a>
       </section>
     );
   }
 
   return (
-    <section aria-label="Añadir clips" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <span className="eyebrow" style={{ color: 'var(--muted)' }}>Añadir clips</span>
-      <p className="muted" style={{ margin: 0, fontSize: 13 }}>
-        Sube 2 o 3 clips a la vez: cada uno da 10 vídeos distintos y así vemos cuál funciona mejor. Se crean solos al subirlos.
-      </p>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
-        {OPTIONS.map((o) => (
-          <button
-            key={o.kind}
-            type="button"
-            disabled={!!progress}
-            onClick={() => pick(o.kind)}
-            className="card"
-            style={{ textAlign: 'left', cursor: 'pointer', color: 'var(--text)', borderStyle: 'dashed', display: 'flex', flexDirection: 'column', gap: 4 }}
-          >
-            <span style={{ fontWeight: 600, fontSize: 15 }}>{o.title}</span>
-            <span className="muted" style={{ fontSize: 12 }}>{o.hint}</span>
-          </button>
-        ))}
-      </div>
+    <section aria-label="Nuevo proyecto" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <button type="button" className="hero-btn" aria-expanded={open} disabled={!!progress} onClick={() => setOpen(!open)}>
+        <span className="plus" aria-hidden="true">+</span>
+        {progress ? `Subiendo ${progress.done} de ${progress.total}…` : 'Nuevo proyecto'}
+      </button>
+      {open && !progress && (
+        <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <p style={{ margin: 0, fontSize: 14, color: 'var(--text-2)' }}>
+            ¿Qué vas a subir? Puedes elegir varios clips a la vez: cada uno da 10 vídeos distintos y se programan solos en tu calendario.
+          </p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
+            {OPTIONS.map((o) => (
+              <button
+                key={o.kind}
+                type="button"
+                onClick={() => pick(o.kind)}
+                className="card"
+                style={{ textAlign: 'left', cursor: 'pointer', color: 'var(--text)', borderStyle: 'dashed', display: 'flex', flexDirection: 'column', gap: 4 }}
+              >
+                <span style={{ fontWeight: 600, fontSize: 15 }}>{o.title}</span>
+                <span className="muted" style={{ fontSize: 12 }}>{o.hint}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <input
         ref={input}
         type="file"
@@ -113,11 +121,6 @@ export default function Uploader({ userId, idea }: { userId: string; idea?: { id
         hidden
         onChange={(e) => upload(e.target.files)}
       />
-      {progress && (
-        <p role="status" style={{ margin: 0, fontSize: 14 }}>
-          Subiendo {progress.done} de {progress.total}…
-        </p>
-      )}
       {errors.length > 0 && (
         <ul role="alert" style={{ margin: 0, paddingLeft: 18, color: '#ff8a8a', fontSize: 13 }}>
           {errors.map((e) => (

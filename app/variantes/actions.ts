@@ -73,7 +73,7 @@ export async function autoGenerate(clipId: string): Promise<GenerateResult | { o
   }
   // Si falla, se quita la marca para reintentar la próxima vez.
   if (!r.ok) await admin.from('studio_clips').update({ autogen_at: null }).eq('id', clipId);
-  revalidatePath('/biblioteca');
+  revalidatePath('/inicio');
   return r;
 }
 
@@ -84,7 +84,7 @@ async function createVariants(supabase: Supa, userId: string, input: GenerateInp
 
     const { data: profile } = await supabase
       .from('studio_profiles')
-      .select('plan, daily_limit, content_description, topics, tone, audience')
+      .select('plan, daily_limit, content_description, topics, tone, audience, about')
       .eq('user_id', userId)
       .maybeSingle();
     if (!profile || profile.plan === 'none' || !profile.daily_limit) {
@@ -185,7 +185,7 @@ async function createVariants(supabase: Supa, userId: string, input: GenerateInp
     if (jobErr) throw new Error(jobErr.message);
 
     revalidatePath('/variantes');
-    revalidatePath('/hoy');
+    revalidatePath('/calendario');
     return { ok: true, created: created.length };
   }
 }

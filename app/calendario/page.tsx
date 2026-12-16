@@ -1,0 +1,145 @@
+import { createClient } from '@/utils/supabase/server';
+import { scheduleAhead } from '@/utils/autoschedule';
+import { buildCaption } from '@/lib/hashtags';
+import { addDays, localDate, localToUtc, DEFAULT_TZ } from '@/lib/schedule';
+import Nav from '@/app/Nav';
+import AutoRefresh from '@/app/AutoRefresh';
+
+const BUCKET = 'studio-clips';
+const DAYS = 21;
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const STATUS: Record<string, string> = { scheduled: 'Programado', published: 'Publicado', failed: 'Ha fallado' };
+
+type Row = {
+  id: string;
+  params: { phrase?: string | null } | null;
+  caption: string | null;
+  hashtags: string[];
+  status: string;
+  output_path: string | null;
+  scheduled_for: string;
+};
+
+export default async function CalendarioPage({ searchParams }: { searchParams: { dia?: string } }) {
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  const userId = claims!.claims.sub as string;
+  const { data: profile } = await supabase.from('studio_profiles').select('plan, daily_limit').eq('user_id', userId).maybeSingle();
+  const limit = profile?.daily_limit ?? 0;
+  await scheduleAhead(userId, limit);
+
+  const today = localDate(new Date());
+  const days = Array.from({ length: DAYS }, (_, i) => addDays(today, i));
+  const day = searchParams.dia && /^\d{4}-\d{2}-\d{2}$/.test(searchParams.dia) && days.includes(searchParams.dia) ? searchParams.dia : today;
+
+  const [{ data: rows }, { count: working }] = await Promise.all([
+    supabase
+      .from('studio_variants')
+      .select('id, params, caption, hashtags, status, output_path, scheduled_for')
+      .gte('scheduled_for', localToUtc(today, 0).toISOString())
+      .lt('scheduled_for', localToUtc(addDays(today, DAYS), 0).toISOString())
+      .order('scheduled_for', { ascending: true })
+      .limit(1500),
+    supabase.from('studio_variants').select('id', { count: 'exact', head: true }).in('status', ['queued', 'rendering']),
+  ]);
+  const all = (rows ?? []) as Row[];
+  const perDay = new Map<string, Row[]>();
+  for (const r of all) {
+    const d = localDate(new Date(r.scheduled_for));
+    perDay.set(d, [...(perDay.get(d) ?? []), r]);
+  }
+  const list = perDay.get(day) ?? [];
+  const covered = days.filter((d) => (perDay.get(d)?.length ?? 0) > 0).length;
+
+  const paths = list.map((v) => v.output_path).filter((p): p is string => !!p);
+  const signed = new Map<string, string>();
+  if (paths.length) {
+    const { data } = await supabase.storage.from(BUCKET).createSignedUrls(paths, 3600);
+    for (const s of data ?? []) if (s.path && s.signedUrl) signed.set(s.path, s.signedUrl);
+  }
+  const fmt = (o: Intl.DateTimeFormatOptions, d: string) =>
+    new Intl.DateTimeFormat('es-ES', { timeZone: DEFAULT_TZ, ...o }).format(localToUtc(d, 12 * 60));
+  const hour = (iso: string) =>
+    new Intl.DateTimeFormat('es-ES', { timeZone: DEFAULT_TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
+
+  return (
+    <main className="wrap">
+      <Nav active="calendario" />
+      <AutoRefresh active={(working ?? 0) > 0} everyMs={15000} label={`Montando ${working} vídeo${working === 1 ? '' : 's'}… se programan solos`} />
+      <section style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <h1 style={{ fontSize: 28 }}>Calendario</h1>
+        <p className="muted" style={{ margin: 0, fontSize: 14 }}>
+          {limit
+            ? `${limit} vídeos al día, de 9:00 a 21:00. ${covered} de los próximos ${DAYS} días tienen vídeos.`
+            : 'Activa un plan para que tus vídeos se programen solos.'}
+        </p>
+      </section>
+
+      <nav aria-label="Días" style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 4, margin: '0 -20px', padding: '0 20px 4px' }}>
+        {days.map((d) => {
+          const n = perDay.get(d)?.length ?? 0;
+          const full = limit > 0 && n >= limit;
+          const on = d === day;
+          return (
+            <a key={d} href={`/calendario?dia=${d}`} aria-current={on ? 'true' : undefined}
+              style={{
+                flex: 'none', width: 58, minHeight: 78, borderRadius: 16, display: 'flex', flexDirection: 'column', alignItems: 'center',
+                justifyContent: 'center', gap: 2, textDecoration: 'none',
+                background: on ? 'var(--text)' : 'var(--panel)', color: on ? '#08081e' : 'var(--text)',
+                border: `1px solid ${on ? 'var(--text)' : 'var(--border)'}`,
+              }}>
+              <span style={{ fontSize: 11, fontWeight: 600, textTransform: 'capitalize', opacity: 0.75 }}>
+                {d === today ? 'Hoy' : fmt({ weekday: 'short' }, d).replace('.', '')}
+              </span>
+              <span style={{ fontFamily: 'Space Grotesk, sans-serif', fontWeight: 700, fontSize: 20 }}>{Number(d.slice(8))}</span>
+              <span style={{ fontSize: 10, fontWeight: 700, color: on ? '#08081e' : full ? '#8fd0ff' : n ? '#b6a6ff' : 'var(--muted)' }}>
+                {n ? `${n}${limit ? `/${limit}` : ''}` : '—'}
+              </span>
+            </a>
+          );
+        })}
+      </nav>
+
+      <section style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <h2 style={{ fontSize: 18 }}>
+          {cap(fmt({ weekday: 'long', day: 'numeric', month: 'long' }, day))}{' '}
+          <span className="muted" style={{ fontSize: 14, fontWeight: 500 }}>· {list.length} vídeos</span>
+        </h2>
+        {list.length === 0 ? (
+          <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'flex-start' }}>
+            <p className="muted" style={{ margin: 0, fontSize: 14 }}>
+              Este día está vacío. Sube más clips y se rellena solo: cada clip son 10 vídeos.
+            </p>
+            <a className="btn btn-primary" href="/inicio">Nuevo proyecto</a>
+          </div>
+        ) : (
+          <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {list.map((v) => {
+              const url = v.output_path ? signed.get(v.output_path) : undefined;
+              let caption = v.caption ?? '';
+              try { caption = buildCaption(v.caption ?? '', v.hashtags); } catch { /* siempre lleva 5 hashtags */ }
+              return (
+                <li key={v.id} className="card" style={{ padding: 12, display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+                  <span style={{ fontFamily: 'Space Mono, monospace', fontSize: 14, color: '#8fd0ff', flex: 'none', width: 48 }}>
+                    {hour(v.scheduled_for)}
+                  </span>
+                  {url && (
+                    <video src={url} muted playsInline preload="metadata" controls style={{ width: 90, aspectRatio: '9 / 16', borderRadius: 10, background: '#000', flex: 'none' }} />
+                  )}
+                  <span style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0, flex: 1 }}>
+                    {v.params?.phrase && <span style={{ fontWeight: 600, fontSize: 14 }}>{v.params.phrase}</span>}
+                    <span className="muted" style={{ fontSize: 12, whiteSpace: 'pre-wrap' }}>{caption}</span>
+                    <span style={{ display: 'flex', gap: 10, fontSize: 12 }}>
+                      <span className="muted">{STATUS[v.status] ?? v.status}</span>
+                      {url && <a href={`${url}&download=`} style={{ color: '#b6a6ff' }}>Descargar</a>}
+                    </span>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+    </main>
+  );
+}

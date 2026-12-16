@@ -9,7 +9,7 @@ export async function requireAdmin(mode: 'page' | 'action' = 'action') {
   const { data } = await supabase.auth.getClaims();
   const email = data?.claims?.email as string | undefined;
   if (!data?.claims || !isAdminEmail(email, process.env.STUDIO_ADMIN_EMAILS)) {
-    if (mode === 'page') redirect(data?.claims ? '/biblioteca' : '/login');
+    if (mode === 'page') redirect(data?.claims ? '/inicio' : '/login');
     throw new Error('Solo para el equipo');
   }
   return { userId: data.claims.sub as string, email: email! };

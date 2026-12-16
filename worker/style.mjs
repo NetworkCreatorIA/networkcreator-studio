@@ -20,7 +20,7 @@ export const ACCENTS = {
   arena: '#D39F6C',
 };
 /** Maquetaciones del texto de un clip de fondo (y del gancho de los vídeos hablando). */
-export const LAYOUTS = ['bloque', 'titular', 'palabra', 'caja'];
+export const LAYOUTS = ['bloque', 'titular', 'palabra', 'caja', 'serif'];
 /** Dónde va el texto en un clip de fondo. */
 export const POSITIONS = ['centro', 'arriba', 'abajo'];
 
@@ -28,6 +28,8 @@ export const POSITIONS = ['centro', 'arriba', 'abajo'];
 // se llame cada versión: "Inter SemiBold" / "Inter Semi Bold").
 export const FONT_SMALL = { family: 'Inter', weight: 600 };
 export const FONT_BIG = { family: 'Montserrat', weight: 800 };
+// Serif fina tipo "Edits": la frase entera, y la palabra clave en cursiva y en color.
+export const FONT_SERIF = { family: 'Instrument Serif', weight: 400 };
 
 const INK = '#08081e';
 const CX = OUT_W / 2;
@@ -144,6 +146,8 @@ const STYLES = [
   `Style: Small,${FONT_SMALL.family},60,&H00FFFFFF,&H00FFFFFF,&HA0000000,&H8C000000,${FONT_SMALL.weight},0,0,0,100,100,0,0,1,2,2,5,0,0,0,1`,
   // Palabra grande / titular.
   `Style: Big,${FONT_BIG.family},140,&H00FFFFFF,&H00FFFFFF,&HA0000000,&H8C000000,${FONT_BIG.weight},0,0,0,100,100,0,0,1,2,3,5,0,0,0,1`,
+  // Serif: blanco con sombra suave, sin contorno duro.
+  `Style: Serif,${FONT_SERIF.family},120,&H00FFFFFF,&H00FFFFFF,&HB4000000,&H8C000000,${FONT_SERIF.weight},0,0,0,100,100,0,0,1,1.5,2,5,0,0,0,1`,
   // Etiqueta con caja de color (BorderStyle 3: el "borde" es la caja).
   `Style: Box,${FONT_BIG.family},72,&H00FFFFFF,&H00FFFFFF,&H00FFFFFF,&H64000000,${FONT_BIG.weight},0,0,0,100,100,0,0,3,16,0,5,0,0,0,1`,
 ];
@@ -258,6 +262,27 @@ export function textEvents({ text, keyword, accent = ACCENTS.amarillo, layout = 
     return ev;
   }
 
+  if (layout === 'serif') {
+    // Frase en serif, la palabra clave en cursiva con el acento. Entran línea a línea.
+    const size = Math.round(Math.min(132, Math.max(100, 2600 / Math.max(18, words.join(' ').length))) * scale);
+    const lines = wrapWords(words, Math.round(17 / scale), 5);
+    const lh = Math.round(size * 0.98);
+    let y = place(lines.length * lh);
+    let idx = 0;
+    const c = assColor(accent);
+    lines.forEach((line, li) => {
+      const d = li * 120;
+      const parts = line.map((w) => (idx++ === k ? `{\\i1\\1c${c}}${w}{\\i0\\1c&HFFFFFF&}` : w));
+      ev.push(
+        `Dialogue: 1,${assTime(start)},${assTime(end)},Serif,,0,0,0,,` +
+          `{\\an5\\fs${size}\\move(${CX},${y + lh / 2 + 12},${CX},${y + lh / 2},${d},${d + 320})` +
+          `\\alpha&HFF&\\t(${d},${d + 320},\\alpha&H00&)\\blur5\\t(${d},${d + 320},\\blur1.5)}${parts.join(' ')}`
+      );
+      y += lh;
+    });
+    return ev;
+  }
+
   // caja: etiquetas del color de acento con el texto oscuro, una por línea.
   const size = Math.round(84 * scale);
   const lines = wrapWords(words, Math.round(17 / scale), 4);
@@ -314,7 +339,7 @@ export function planKeywords(chunks) {
 export function talkingAss({ chunks, accent = ACCENTS.amarillo, hook = null, hookKeyword = null, hookLayout = 'titular', hookS = 3 }) {
   const events = [];
   if (hook) {
-    const layout = hookLayout === 'caja' ? 'caja' : 'titular';
+    const layout = hookLayout === 'caja' || hookLayout === 'serif' ? hookLayout : 'titular';
     // Arriba, por encima de la cara; un poco más pequeño para no taparla.
     events.push(
       ...textEvents({ text: hook, keyword: hookKeyword, accent, layout, start: 0, end: hookS, anchorY: SAFE_TOP + 10, top: true, scale: 0.8 })

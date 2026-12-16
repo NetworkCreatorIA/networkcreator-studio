@@ -65,5 +65,5 @@ export async function setClipKind(clipId: string, kind: 'broll' | 'talking') {
       .insert({ user_id: userId, type: 'transcribe_clip', payload: { clip_id: clip.id } });
     if (job.error) throw new Error(job.error.message);
   }
-  revalidatePath('/biblioteca');
+  revalidatePath('/inicio');
 }

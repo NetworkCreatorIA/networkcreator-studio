@@ -36,3 +36,19 @@ test('isProfileComplete y profileForPrompt', () => {
   assert.match(txt, /Temáticas: Viajes, Motivación/);
   assert.match(txt, /Inspirador y emocional/);
 });
+
+import { aboutLevel } from './profile.ts';
+
+test('"Cuéntame quién eres": entra en el prompt y el medidor sube con las palabras', () => {
+  const base = { content_description: 'x', topics: ['Viajes'], tone: 'cercano' };
+  assert.ok(!profileForPrompt(base).includes('Quién es'));
+  const txt = profileForPrompt({ ...base, about: 'Empecé vendiendo en un mercadillo de Andorra.' });
+  assert.match(txt, /Quién es y su historia/);
+  assert.match(txt, /mercadillo de Andorra/);
+  assert.equal(profileForPrompt({ ...base, about: 'a'.repeat(15000) }).includes('a'.repeat(12001)), false);
+  assert.equal(aboutLevel(0).pct, 0);
+  assert.ok(aboutLevel(300).pct > aboutLevel(30).pct);
+  assert.equal(aboutLevel(5000).pct, 100);
+  assert.equal(aboutLevel(5000).next, null);
+  assert.deepEqual(validateProfile({ ...base, content_description: 'palabra '.repeat(40), about: 'x'.repeat(20001) }).length, 1);
+});

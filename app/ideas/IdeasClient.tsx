@@ -69,7 +69,7 @@ export function IdeaCard({ idea }: { idea: IdeaRow }) {
       )}
       {idea.status !== 'recorded' && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-          <a className="btn btn-primary" href={`/biblioteca?idea=${idea.id}`} style={{ minHeight: 36, fontSize: 13 }}>Ya lo he grabado: subir</a>
+          <a className="btn btn-primary" href={`/inicio?idea=${idea.id}`} style={{ minHeight: 36, fontSize: 13 }}>Ya lo he grabado: subir</a>
           {idea.status === 'saved' ? (
             <button type="button" className="btn" disabled={pending} onClick={() => set('new')} style={{ minHeight: 36, fontSize: 13 }}>Quitar de guardadas</button>
           ) : (

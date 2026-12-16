@@ -12,7 +12,7 @@ export const SUB_STYLES = ['clasico', 'amarillo', 'marca'] as const;
 // que ninguna empiece igual: otro color de acento, otra maquetación, otra
 // posición, otro movimiento de cámara y otro segundo de arranque.
 export const ACCENTS = ['amarillo', 'dorado', 'arena'] as const;
-export const LAYOUTS = ['bloque', 'titular', 'palabra', 'caja'] as const;
+export const LAYOUTS = ['bloque', 'titular', 'palabra', 'caja', 'serif'] as const;
 export const POSITIONS = ['centro', 'arriba', 'abajo'] as const;
 export const MOTIONS = ['acercar', 'golpe', 'alejar'] as const;
 export const STARTS = [0, 0.15, 0.3] as const;

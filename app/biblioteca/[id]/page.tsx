@@ -37,7 +37,7 @@ export default async function ClipPage({ params }: { params: { id: string } }) {
     <main className="wrap">
       <Nav active="biblioteca" />
       <header style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-        <a href="/biblioteca" className="muted" style={{ fontSize: 13 }}>← Biblioteca</a>
+        <a href="/inicio" className="muted" style={{ fontSize: 13 }}>← Inicio</a>
         <span className="eyebrow">{clip.kind === 'talking' ? 'Vídeo hablando' : clip.kind === 'broll' ? 'Clip de fondo' : 'Clip'}</span>
         <h1 style={{ fontSize: 24, overflowWrap: 'anywhere' }}>{clip.file_name ?? 'Vídeo'}</h1>
       </header>

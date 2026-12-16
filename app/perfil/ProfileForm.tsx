@@ -3,9 +3,9 @@
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { saveProfile } from './actions';
-import { countWords, MAX_TOPICS, MIN_DESCRIPTION_WORDS, SUGGESTED_TOPICS, TONES } from '@/lib/profile';
+import { aboutLevel, countWords, MAX_ABOUT_CHARS, MAX_TOPICS, MIN_DESCRIPTION_WORDS, SUGGESTED_TOPICS, TONES } from '@/lib/profile';
 
-type Initial = { content_description: string; topics: string[]; tone: string; audience: string; instagram_handle: string };
+type Initial = { content_description: string; topics: string[]; tone: string; audience: string; instagram_handle: string; about: string };
 
 export default function ProfileForm({ initial, firstTime }: { initial: Initial; firstTime: boolean }) {
   const router = useRouter();
@@ -15,6 +15,9 @@ export default function ProfileForm({ initial, firstTime }: { initial: Initial; 
   const [tone, setTone] = useState(initial.tone);
   const [audience, setAudience] = useState(initial.audience);
   const [handle, setHandle] = useState(initial.instagram_handle);
+  const [about, setAbout] = useState(initial.about);
+  const aboutWords = countWords(about);
+  const level = aboutLevel(aboutWords);
   const [errors, setErrors] = useState<string[]>([]);
   const [saved, setSaved] = useState(false);
   const [pending, start] = useTransition();
@@ -36,16 +39,51 @@ export default function ProfileForm({ initial, firstTime }: { initial: Initial; 
   const submit = () =>
     start(async () => {
       setSaved(false);
-      const r = await saveProfile({ content_description: desc, topics, tone, audience, instagram_handle: handle });
+      const r = await saveProfile({ content_description: desc, topics, tone, audience, instagram_handle: handle, about });
       if (!r.ok) return setErrors(r.errors);
       setErrors([]);
       setSaved(true);
-      if (firstTime) router.push('/ideas');
+      if (firstTime) router.push('/inicio');
       else router.refresh();
     });
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10, borderColor: 'var(--border-strong)' }}>
+        <label htmlFor="about" style={{ fontFamily: 'Space Grotesk, sans-serif', fontWeight: 700, fontSize: 20 }}>
+          Cuéntame quién eres
+        </label>
+        <p style={{ margin: 0, fontSize: 14, color: 'var(--text-2)', lineHeight: 1.5 }}>
+          Cuanto más sepa de ti, mejor contenido te haré. Si en vez de 30 palabras me escribes 300, o 3000, mejor:
+          te haré ganchos y vídeos que suenen a ti y podré contar tu historia.
+        </p>
+        <p className="muted" style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>
+          Ideas: a qué te dedicas y cómo empezaste, momentos que te cambiaron, lo que has conseguido y lo que te costó,
+          en qué crees, qué te enfada, cómo hablas (tus frases y palabras), qué quieres que la gente sienta al verte.
+        </p>
+        <textarea
+          id="about"
+          className="input"
+          rows={10}
+          value={about}
+          maxLength={MAX_ABOUT_CHARS}
+          onChange={(e) => setAbout(e.target.value)}
+          placeholder="Me llamo… Empecé a… Lo que más me ha marcado fue… Hoy me dedico a… Quiero que la gente que me sigue…"
+          style={{ resize: 'vertical', minHeight: 220, padding: 14, lineHeight: 1.5, fontFamily: 'inherit' }}
+        />
+        <div aria-label="Cuánto te conozco" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div style={{ height: 8, borderRadius: 99, background: 'rgba(255,255,255,.08)', overflow: 'hidden' }}>
+            <div style={{ width: `${level.pct}%`, height: '100%', background: 'var(--grad-cta)', transition: 'width .3s' }} />
+          </div>
+          <span style={{ fontSize: 12, display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+            <span style={{ color: '#8fd0ff', fontWeight: 600 }}>{level.label}</span>
+            <span className="muted">
+              {aboutWords} palabras{level.next ? ` · siguiente nivel a las ${level.next}` : ''}
+            </span>
+          </span>
+        </div>
+      </section>
+
       <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <label htmlFor="desc" className="eyebrow">¿De qué quieres que vayan tus vídeos?</label>
         <textarea

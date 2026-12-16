@@ -10,6 +10,7 @@ export async function saveProfile(input: {
   tone: string;
   audience: string;
   instagram_handle: string;
+  about: string;
 }): Promise<{ ok: true } | { ok: false; errors: string[] }> {
   const { supabase, userId } = await requireUser();
   const row = {
@@ -18,6 +19,7 @@ export async function saveProfile(input: {
     tone: String(input.tone ?? ''),
     audience: String(input.audience ?? '').trim().slice(0, 200) || null,
     instagram_handle: cleanHandle(input.instagram_handle),
+    about: String(input.about ?? '').trim() || null,
   };
   const errors = validateProfile(row);
   if (input.instagram_handle?.trim() && !row.instagram_handle) errors.push('Ese usuario de Instagram no parece válido.');

@@ -10,7 +10,7 @@ Trial Reels cada día. Los que ganan pasan a su perfil.
 
 | Carpeta | Qué es | Dónde corre |
 |---|---|---|
-| `app/` | Web (Next.js 14): login, biblioteca, subida de clips | Vercel |
+| `app/` | Web (Next.js 14): login, Inicio (proyectos), Calendario, Estadísticas, Perfil | Vercel |
 | `lib/` | Lógica compartida: planes, hashtags (siempre 5), frases con Claude | Vercel |
 | `worker/` | Render con FFmpeg: coge trabajos de `studio_jobs` | Servidor propio |
 | `supabase/migrations/` | Tablas `studio_*`, bucket `studio-clips` y seguridad (RLS) | Supabase |

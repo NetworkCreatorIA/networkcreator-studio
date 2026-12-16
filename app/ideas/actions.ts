@@ -14,7 +14,7 @@ export async function requestIdeas(focus: string): Promise<{ ok: true; created: 
     const { supabase, userId } = await requireUser();
     const { data: profile } = await supabase
       .from('studio_profiles')
-      .select('plan, content_description, topics, tone, audience')
+      .select('plan, content_description, topics, tone, audience, about')
       .eq('user_id', userId)
       .maybeSingle();
     if (!profile || profile.plan === 'none') return { ok: false, error: 'Activa un plan para pedir ideas.' };
