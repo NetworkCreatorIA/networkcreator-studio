@@ -8,6 +8,7 @@ import { isTranscript } from '@/lib/transcript';
 import { planVariants, COLORS, MUSIC_STYLES, PACES, SUB_STYLES, type Color, type MusicStyle, type Pace, type SubStyle } from '@/lib/variants';
 import { VARIANTS_PER_CLIP } from '@/lib/plan';
 import { isProfileComplete, type ContentProfile } from '@/lib/profile';
+import { parseStyle } from '@/lib/look';
 
 export type GenerateInput = {
   clipId: string;
@@ -84,7 +85,7 @@ async function createVariants(supabase: Supa, userId: string, input: GenerateInp
 
     const { data: profile } = await supabase
       .from('studio_profiles')
-      .select('plan, daily_limit, content_description, topics, tone, audience, about')
+      .select('plan, daily_limit, content_description, topics, tone, audience, about, style')
       .eq('user_id', userId)
       .maybeSingle();
     if (!profile || profile.plan === 'none' || !profile.daily_limit) {
@@ -160,6 +161,8 @@ async function createVariants(supabase: Supa, userId: string, input: GenerateInp
       talking: kind === 'talking',
     });
 
+    // "Mi estilo" (colores que eligió al editar): manda sobre el reparto automático.
+    const mine = parseStyle(profile.style);
     const rows = plan.map((v) => {
       const phrase = ai.phrases[v.phraseIndex % ai.phrases.length];
       return {
@@ -169,6 +172,7 @@ async function createVariants(supabase: Supa, userId: string, input: GenerateInp
           color: v.color, music: v.music, pace: v.pace, subs: v.subs,
           phrase: phrase?.text ?? null, format: phrase?.format ?? null, keyword: phrase?.keyword ?? null,
           ...v.look, // acento, maquetación, posición, movimiento y arranque (worker/style.mjs)
+          ...mine, // acento y tinta del usuario, si los eligió
         },
         caption: ai.title,
         hashtags: ai.hashtags, // siempre 5

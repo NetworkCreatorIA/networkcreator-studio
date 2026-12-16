@@ -66,3 +66,16 @@ a { color: var(--sky); }
 .chip { min-height: 36px; padding: 0 14px; border-radius: 99px; border: 1px solid var(--border); background: var(--panel);
   color: var(--text-2); font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; text-decoration: none; white-space: nowrap; }
 .chip[aria-current='true'] { background: var(--text); color: #08081e; border-color: var(--text); }
+
+fieldset { min-width: 0; }
+
+/* Fuentes de los vídeos (las mismas que usa el worker), para la vista previa. */
+@font-face { font-family: 'NC Montserrat'; src: url('/fonts/Montserrat-ExtraBold.ttf') format('truetype'); font-weight: 800; font-display: swap; }
+@font-face { font-family: 'NC Serif'; src: url('/fonts/InstrumentSerif-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'NC Serif'; src: url('/fonts/InstrumentSerif-Italic.ttf') format('truetype'); font-weight: 400; font-style: italic; font-display: swap; }
+
+.swatch { width: 40px; height: 40px; border-radius: 99px; border: 2px solid var(--border); cursor: pointer; padding: 0; flex: none; }
+.swatch[aria-pressed='true'] { border-color: #fff; box-shadow: 0 0 0 3px #7b5cff; }
+.sheet-backdrop { position: fixed; inset: 0; background: rgba(4,4,16,.72); z-index: 100; display: flex; align-items: flex-end; justify-content: center; }
+.sheet { width: 100%; max-width: 560px; max-height: 92vh; overflow-y: auto; background: #0f0e2b; border: 1px solid var(--border);
+  border-radius: 22px 22px 0 0; padding: 18px 20px 28px; display: flex; flex-direction: column; gap: 16px; }

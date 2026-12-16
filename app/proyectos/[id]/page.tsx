@@ -4,6 +4,8 @@ import { TREND_FORMATS } from '@/lib/ai/phrases';
 import { isProfileComplete, type ContentProfile } from '@/lib/profile';
 import { localDate, suggestStart, DEFAULT_TZ } from '@/lib/schedule';
 import { projectName, projectStage, type VariantCounts } from '@/lib/project';
+import { isAccent, isInk, LAYOUT_KEYS, type AccentKey, type LayoutKey } from '@/lib/look';
+import { isTranscript } from '@/lib/transcript';
 import Nav from '@/app/Nav';
 import AutoRefresh from '@/app/AutoRefresh';
 import AutoGenerate from '@/app/biblioteca/AutoGenerate';
@@ -16,9 +18,15 @@ import Unschedule from './Unschedule';
 const BUCKET = 'studio-clips';
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
+const SUB_ACCENT: Record<string, AccentKey> = { amarillo: 'amarillo', marca: 'dorado', clasico: 'arena' };
+const POSITIONS = ['arriba', 'centro', 'abajo'] as const;
+
 type Variant = {
   id: string;
-  params: { phrase?: string | null; color?: string; music?: string | null; pace?: string; subs?: string | null } | null;
+  params: {
+    phrase?: string | null; keyword?: string | null; color?: string; music?: string | null; pace?: string; subs?: string | null;
+    accent?: string; ink?: string; layout?: string; position?: string;
+  } | null;
   status: string;
   output_path: string | null;
   scheduled_for: string | null;
@@ -34,7 +42,7 @@ export default async function ProyectoPage({ params }: { params: { id: string } 
 
   const { data: clip } = await supabase
     .from('studio_clips')
-    .select('id, kind, file_name, status, title, created_at, autogen_at')
+    .select('id, kind, file_name, status, title, created_at, autogen_at, storage_path, transcript')
     .eq('id', params.id)
     .maybeSingle();
   if (!clip) notFound();
@@ -67,7 +75,7 @@ export default async function ProyectoPage({ params }: { params: { id: string } 
   const stepIdx = stage === 'review' ? 2 : stage === 'scheduled' || stage === 'published' ? 3 : stage === 'rendering' || stage === 'creating' ? 1 : 0;
   const name = projectName(clip.title, before ?? 1);
 
-  const paths = variants.map((v) => v.output_path).filter((p): p is string => !!p);
+  const paths = [clip.storage_path, ...variants.map((v) => v.output_path).filter((p): p is string => !!p)];
   const signed = new Map<string, string>();
   if (paths.length) {
     const { data } = await supabase.storage.from(BUCKET).createSignedUrls(paths, 3600);
@@ -80,7 +88,24 @@ export default async function ProyectoPage({ params }: { params: { id: string } 
 
   const toReview: ReviewVideo[] = variants
     .filter((v) => v.status === 'ready' && !v.scheduled_for)
-    .map((v) => ({ id: v.id, url: v.output_path ? signed.get(v.output_path) ?? null : null, phrase: v.params?.phrase ?? null, look: look(v) }));
+    .map((v) => {
+      const p = v.params ?? {};
+      return {
+        id: v.id,
+        url: v.output_path ? signed.get(v.output_path) ?? null : null,
+        phrase: p.phrase ?? null,
+        keyword: p.keyword ?? null,
+        look: look(v),
+        layout: (LAYOUT_KEYS as readonly string[]).includes(p.layout ?? '') ? (p.layout as LayoutKey) : 'bloque',
+        position: (POSITIONS as readonly string[]).includes(p.position ?? '') ? (p.position as (typeof POSITIONS)[number]) : 'centro',
+        accent: isAccent(p.accent) ? p.accent : (p.subs && SUB_ACCENT[p.subs]) || 'amarillo',
+        ink: isInk(p.ink) ? p.ink : 'blanco',
+      };
+    });
+  // Un trozo de lo que dice (vídeos hablando) para enseñar los subtítulos en la vista previa.
+  const subSample = clip.kind === 'talking' && isTranscript(clip.transcript)
+    ? clip.transcript.words.slice(0, 6).map((w) => w.text).join(' ')
+    : null;
   const planned = variants.filter((v) => v.scheduled_for).sort((a, b) => a.scheduled_for!.localeCompare(b.scheduled_for!));
   const limit = profile?.daily_limit ?? 0;
   const taken = (takenRows ?? []).map((t) => new Date(t.scheduled_for as string).getTime());
@@ -125,12 +150,15 @@ export default async function ProyectoPage({ params }: { params: { id: string } 
       {stage === 'failed' && <p className="card" style={{ margin: 0 }}>No hemos podido leer este vídeo. Prueba a subirlo otra vez en MP4.</p>}
       {(stage === 'creating' || stage === 'rendering' || stage === 'analyzing') && (
         <p className="card muted" style={{ margin: 0, fontSize: 14 }}>
-          Estamos montando 10 vídeos distintos con este clip. Cuando estén, aquí podrás revisarlos y darles el visto bueno para programarlos.
+          {counts.ready > 0
+            ? `Volviendo a montar ${counts.working} vídeo${counts.working === 1 ? '' : 's'} con tus cambios. En un par de minutos los tienes aquí.`
+            : 'Estamos montando 10 vídeos distintos con este clip. Cuando estén, aquí podrás revisarlos y darles el visto bueno para programarlos.'}
         </p>
       )}
 
       {stage !== 'rendering' && toReview.length > 0 && (
-        <ReviewSchedule clipId={clip.id} videos={toReview} today={localDate(now)} suggestion={suggestion} taken={taken} dailyLimit={limit} hasPlan={limit > 0} />
+        <ReviewSchedule clipId={clip.id} videos={toReview} today={localDate(now)} suggestion={suggestion} taken={taken} dailyLimit={limit} hasPlan={limit > 0}
+          kind={clip.kind === 'talking' ? 'talking' : 'broll'} clipUrl={signed.get(clip.storage_path) ?? null} subSample={subSample} />
       )}
 
       {planned.length > 0 && (

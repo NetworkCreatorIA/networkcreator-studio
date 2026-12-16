@@ -5,6 +5,7 @@ import { requireUser } from '@/utils/auth';
 import { createAdminClient } from '@/utils/supabase/admin';
 import { addDays, checkPlan, intervalSlots, localDate, INTERVALS } from '@/lib/schedule';
 import { cleanTitle } from '@/lib/project';
+import { cleanPhrase, isAccent, isInk, type AccentKey, type InkKey } from '@/lib/look';
 
 export type ScheduleInput = {
   clipId: string;
@@ -121,4 +122,88 @@ export async function renameProject(clipId: string, raw: string): Promise<Action
   if (error) return { ok: false, error: 'No se ha podido guardar el nombre.' };
   refresh(clipId);
   return { ok: true };
+}
+
+export type EditInput = {
+  variantId: string;
+  phrase: string;
+  accent: AccentKey;
+  ink: InkKey;
+  /** Aplicar los colores a los demás vídeos del proyecto aún sin programar. */
+  applyToOthers: boolean;
+  /** Guardar los colores como "Mi estilo" para los proyectos nuevos. */
+  saveStyle: boolean;
+};
+
+/**
+ * Edición básica de un vídeo: su frase y los colores del texto. Se vuelve a
+ * montar (y, si lo pide, los demás del proyecto con los mismos colores).
+ * Solo vídeos listos y sin programar: lo programado se cambia antes de horario.
+ */
+export async function editVariant(input: EditInput): Promise<ActionResult> {
+  const { supabase, userId } = await requireUser();
+  const phrase = cleanPhrase(input.phrase);
+  if (!UUID.test(input.variantId)) return { ok: false, error: 'Vídeo no válido.' };
+  if (!isAccent(input.accent) || !isInk(input.ink)) return { ok: false, error: 'Elige un color de la lista.' };
+  if (phrase.length < 3) return { ok: false, error: 'Escribe la frase del vídeo (mínimo 3 letras).' };
+
+  const admin = createAdminClient();
+  const { data: v } = await admin
+    .from('studio_variants')
+    .select('id, clip_id, params, status, scheduled_for')
+    .eq('id', input.variantId)
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (!v) return { ok: false, error: 'No encuentro ese vídeo.' };
+  if (v.status !== 'ready' || v.scheduled_for) {
+    return { ok: false, error: v.scheduled_for ? 'Este vídeo ya está programado: quita antes la programación.' : 'Este vídeo aún se está montando.' };
+  }
+
+  const colors = { accent: input.accent, ink: input.ink };
+  const p = (v.params ?? {}) as Record<string, unknown>;
+  // La palabra destacada se mantiene si sigue en la frase; si no, la elige el worker.
+  const keep = typeof p.keyword === 'string' && p.keyword.trim().length > 0
+    && phrase.toLocaleLowerCase('es').includes(p.keyword.trim().toLocaleLowerCase('es'));
+  const mine = { ...p, ...colors, phrase, keyword: keep ? p.keyword : null, edited: true };
+
+  const ids = [v.id];
+  const { error: e1 } = await admin.from('studio_variants').update({ params: mine, status: 'queued' }).eq('id', v.id).eq('user_id', userId).eq('status', 'ready');
+  if (e1) return { ok: false, error: 'No se ha podido guardar. Prueba otra vez.' };
+
+  if (input.applyToOthers) {
+    const { data: others } = await admin
+      .from('studio_variants')
+      .select('id, params')
+      .eq('user_id', userId)
+      .eq('clip_id', v.clip_id)
+      .eq('status', 'ready')
+      .is('scheduled_for', null)
+      .neq('id', v.id)
+      .limit(40);
+    for (const o of others ?? []) {
+      const { data } = await admin
+        .from('studio_variants')
+        .update({ params: { ...((o.params ?? {}) as Record<string, unknown>), ...colors }, status: 'queued' })
+        .eq('id', o.id)
+        .eq('user_id', userId)
+        .eq('status', 'ready')
+        .select('id');
+      if (data?.length) ids.push(o.id);
+    }
+  }
+
+  const { error: e2 } = await admin
+    .from('studio_jobs')
+    .insert(ids.map((id) => ({ user_id: userId, type: 'render_variant', payload: { variant_id: id } })));
+  if (e2) {
+    // Sin trabajo no se montaría nunca: lo dejamos como estaba.
+    await admin.from('studio_variants').update({ status: 'ready' }).in('id', ids).eq('user_id', userId).eq('status', 'queued');
+    return { ok: false, error: 'No se ha podido volver a montar. Prueba otra vez.' };
+  }
+
+  if (input.saveStyle) {
+    await supabase.from('studio_profiles').update({ style: colors }).eq('user_id', userId);
+  }
+  refresh(v.clip_id);
+  return { ok: true, count: ids.length };
 }

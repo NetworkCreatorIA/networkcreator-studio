@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
-  ACCENTS, assColor, brollAss, talkingAss, textEvents, keywordIndex, pickKeyword, planKeywords, bigSize, zoomExpr, lookFor, LAYOUTS,
+  ACCENTS, INKS, assColor, brollAss, talkingAss, textEvents, keywordIndex, pickKeyword, planKeywords, bigSize, zoomExpr, lookFor, LAYOUTS,
 } from './style.mjs';
 import { chunkWords } from './subtitles.mjs';
 import { renderVariant, run } from './render.mjs';
@@ -84,9 +84,25 @@ test('zoom: hablando entra con empujón y salta; fondo según el movimiento', ()
 
 test('lookFor: usa lo que trae la variante y, si es antigua, uno estable', () => {
   const nuevo = lookFor('v1', { accent: 'arena', layout: 'caja', position: 'abajo', motion: 'golpe', start: 0.15 }, 'broll');
-  assert.deepEqual(nuevo, { accent: ACCENTS.arena, layout: 'caja', position: 'abajo', motion: 'golpe', startFrac: 0.15 });
+  assert.deepEqual(nuevo, { accent: ACCENTS.arena, ink: INKS.blanco, layout: 'caja', position: 'abajo', motion: 'golpe', startFrac: 0.15 });
   assert.deepEqual(lookFor('abc', {}, 'broll'), lookFor('abc', {}, 'broll'));
   assert.equal(lookFor('abc', { subs: 'marca' }, 'talking').accent, ACCENTS.dorado);
+  // Lo que elige el usuario manda sobre el estilo de subtítulo.
+  const mio = lookFor('abc', { subs: 'marca', accent: 'rosa', ink: 'crema' }, 'talking');
+  assert.equal(mio.accent, ACCENTS.rosa);
+  assert.equal(mio.ink, INKS.crema);
+  assert.equal(lookFor('abc', { accent: 'constructor', ink: '__proto__' }, 'broll').ink, INKS.blanco);
+  assert.ok(Object.values(ACCENTS).includes(lookFor('abc', { accent: 'constructor' }, 'broll').accent));
+});
+
+test('tinta: el resto del texto sale en el color elegido; en negro, con halo claro', () => {
+  const crema = brollAss({ text: 'Nadie te dice que la constancia gana', accent: ACCENTS.rosa, ink: INKS.crema, layout: 'titular', durationS: 5 });
+  assert.match(crema, /Style: Small,Inter,60,&H00DCEEF6&/);
+  assert.match(crema, /\\1c&H00DCEEF6&/);
+  assert.match(crema, /\\1c&H00B67AFF&/); // rosa en la palabra clave
+  assert.doesNotMatch(crema, /1c&HFFFFFF&/);
+  const negro = talkingAss({ chunks: [], ink: INKS.negro, hook: 'Tres errores al empezar', hookLayout: 'serif' });
+  assert.match(negro, /Style: Serif,Instrument Serif,120,&H00111111&,&H00111111&,&H60FFFFFF/);
 });
 
 // ---- Render real: el texto sale quemado y con las fuentes buenas ----------

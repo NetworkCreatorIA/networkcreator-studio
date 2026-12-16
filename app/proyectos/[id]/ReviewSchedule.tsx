@@ -3,9 +3,10 @@
 import { useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { scheduleProject } from '../actions';
+import StyleEditor, { type EditableVideo } from './StyleEditor';
 import { addDays, intervalSlots, localDate, suggestStart, DEFAULT_TZ, INTERVALS, RECOMMENDED_EVERY, RECOMMENDED_START } from '@/lib/schedule';
 
-export type ReviewVideo = { id: string; url: string | null; phrase: string | null; look: string };
+export type ReviewVideo = EditableVideo & { url: string | null; look: string };
 
 const EVERY_LABEL: Record<number, string> = { 30: '30 min', 60: '1 hora', 90: '1 h 30', 120: '2 horas' };
 const hhmm = (d: Date) =>
@@ -14,9 +15,12 @@ const minLabel = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:
 
 /** Revisar los vídeos del proyecto y dar el visto bueno para programarlos. */
 export default function ReviewSchedule({
-  clipId, videos, today, suggestion, taken, dailyLimit, hasPlan,
+  clipId, videos, today, suggestion, taken, dailyLimit, hasPlan, kind, clipUrl, subSample,
 }: {
   clipId: string;
+  kind: 'broll' | 'talking';
+  clipUrl: string | null;
+  subSample: string | null;
   videos: ReviewVideo[];
   today: string;
   suggestion: { date: string; startMin: number } | null;
@@ -31,6 +35,7 @@ export default function ReviewSchedule({
   const [startMin, setStartMin] = useState(suggestion?.startMin ?? RECOMMENDED_START);
   const [every, setEvery] = useState<number>(RECOMMENDED_EVERY);
   const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState<number | null>(null);
 
   const chosen = videos.filter((v) => !off.has(v.id));
   const slots = useMemo(() => intervalSlots(date, startMin, every, chosen.length), [date, startMin, every, chosen.length]);
@@ -74,12 +79,16 @@ export default function ReviewSchedule({
 
   return (
     <>
+      {editing !== null && videos[editing] && (
+        <StyleEditor video={videos[editing]} index={editing} others={videos.length - 1} kind={kind} clipUrl={clipUrl}
+          subSample={subSample} onClose={() => setEditing(null)} />
+      )}
       <section style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
           <h2 style={{ fontSize: 20 }}>1. Revisa los vídeos</h2>
           <span className="muted" style={{ fontSize: 13 }}>{chosen.length} de {videos.length} elegidos</span>
         </div>
-        <p className="muted" style={{ margin: 0, fontSize: 13 }}>Dale al play para verlos. Quita los que no te convenzan.</p>
+        <p className="muted" style={{ margin: 0, fontSize: 13 }}>Dale al play para verlos. Quita los que no te convenzan o toca «Editar» para cambiar la frase y los colores.</p>
         <ul className="grid-916" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
           {videos.map((v, i) => {
             const on = !off.has(v.id);
@@ -91,11 +100,16 @@ export default function ReviewSchedule({
                 </div>
                 <span style={{ fontSize: 13, fontWeight: 600, lineHeight: 1.3 }}>{v.phrase ?? 'Vídeo hablando'}</span>
                 <span className="muted" style={{ fontSize: 11, fontFamily: 'Space Mono, monospace' }}>{v.look}</span>
-                <button type="button" className="chip" aria-pressed={on} onClick={() => toggle(v.id)}
-                  style={{ alignSelf: 'flex-start', minHeight: 32, fontSize: 12,
-                    background: on ? 'rgba(123,92,255,.22)' : undefined, borderColor: on ? '#7b5cff' : undefined }}>
-                  {on ? '✓ Incluido' : 'Quitado · volver a poner'}
-                </button>
+                <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <button type="button" className="chip" aria-pressed={on} onClick={() => toggle(v.id)}
+                    style={{ minHeight: 32, fontSize: 12, padding: '0 10px',
+                      background: on ? 'rgba(123,92,255,.22)' : undefined, borderColor: on ? '#7b5cff' : undefined }}>
+                    {on ? '✓ Incluido' : 'Quitado · poner'}
+                  </button>
+                  <button type="button" className="chip" onClick={() => setEditing(i)} style={{ minHeight: 32, fontSize: 12, padding: '0 10px' }}>
+                    ✎ Editar
+                  </button>
+                </span>
               </li>
             );
           })}

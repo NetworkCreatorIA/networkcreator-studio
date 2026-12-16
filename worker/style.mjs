@@ -18,7 +18,14 @@ export const ACCENTS = {
   amarillo: '#FCEB0D',
   dorado: '#F0D459',
   arena: '#D39F6C',
+  blanco: '#FFFFFF',
+  rosa: '#FF7AB6',
+  verde: '#7CF29A',
+  azul: '#8FD0FF',
+  violeta: '#9D7BFF',
 };
+/** Color del resto del texto (lo elige el usuario; por defecto blanco). */
+export const INKS = { blanco: '#FFFFFF', crema: '#F6EEDC', negro: '#111111' };
 /** Maquetaciones del texto de un clip de fondo (y del gancho de los vídeos hablando). */
 export const LAYOUTS = ['bloque', 'titular', 'palabra', 'caja', 'serif'];
 /** Dónde va el texto en un clip de fondo. */
@@ -141,16 +148,26 @@ function header(styles) {
   ];
 }
 
-const STYLES = [
-  // Texto pequeño: blanco, halo oscuro suave (borde difuminado) y sombra al 45 %.
-  `Style: Small,${FONT_SMALL.family},60,&H00FFFFFF,&H00FFFFFF,&HA0000000,&H8C000000,${FONT_SMALL.weight},0,0,0,100,100,0,0,1,2,2,5,0,0,0,1`,
-  // Palabra grande / titular.
-  `Style: Big,${FONT_BIG.family},140,&H00FFFFFF,&H00FFFFFF,&HA0000000,&H8C000000,${FONT_BIG.weight},0,0,0,100,100,0,0,1,2,3,5,0,0,0,1`,
-  // Serif: blanco con sombra suave, sin contorno duro.
-  `Style: Serif,${FONT_SERIF.family},120,&H00FFFFFF,&H00FFFFFF,&HB4000000,&H8C000000,${FONT_SERIF.weight},0,0,0,100,100,0,0,1,1.5,2,5,0,0,0,1`,
-  // Etiqueta con caja de color (BorderStyle 3: el "borde" es la caja).
-  `Style: Box,${FONT_BIG.family},72,&H00FFFFFF,&H00FFFFFF,&H00FFFFFF,&H64000000,${FONT_BIG.weight},0,0,0,100,100,0,0,3,16,0,5,0,0,0,1`,
-];
+/**
+ * Estilos con la tinta elegida. Sobre texto claro, halo oscuro; sobre texto
+ * negro, halo claro (si no, no se lee encima del vídeo).
+ */
+export function stylesFor(ink = INKS.blanco) {
+  const c = assColor(ink);
+  const dark = ink.toUpperCase() === INKS.negro;
+  const halo = dark ? '&H50FFFFFF' : '&HA0000000';
+  const shadow = dark ? '&HD0FFFFFF' : '&H8C000000';
+  return [
+    // Texto pequeño: halo suave (borde difuminado) y sombra.
+    `Style: Small,${FONT_SMALL.family},60,${c},${c},${halo},${shadow},${FONT_SMALL.weight},0,0,0,100,100,0,0,1,${dark ? 3 : 2},2,5,0,0,0,1`,
+    // Palabra grande / titular.
+    `Style: Big,${FONT_BIG.family},140,${c},${c},${halo},${shadow},${FONT_BIG.weight},0,0,0,100,100,0,0,1,${dark ? 3 : 2},3,5,0,0,0,1`,
+    // Serif: sombra suave, sin contorno duro.
+    `Style: Serif,${FONT_SERIF.family},120,${c},${c},${dark ? '&H60FFFFFF' : '&HB4000000'},${shadow},${FONT_SERIF.weight},0,0,0,100,100,0,0,1,${dark ? 2.5 : 1.5},2,5,0,0,0,1`,
+    // Etiqueta con caja de color (BorderStyle 3: el "borde" es la caja).
+    `Style: Box,${FONT_BIG.family},72,&H00FFFFFF,&H00FFFFFF,&H00FFFFFF,&H64000000,${FONT_BIG.weight},0,0,0,100,100,0,0,3,16,0,5,0,0,0,1`,
+  ];
+}
 
 const ENTRY_MS = 250;
 
@@ -189,7 +206,7 @@ function bigWord({ start, end, y, text, size, accent, delay = 0, glow = true }) 
  *   layout: bloque | titular | palabra | caja
  *   anchor: y del centro del bloque (o, con top=true, y de su borde de arriba)
  */
-export function textEvents({ text, keyword, accent = ACCENTS.amarillo, layout = 'bloque', start = 0, end, anchorY, top = false, scale = 1 }) {
+export function textEvents({ text, keyword, accent = ACCENTS.amarillo, ink = INKS.blanco, layout = 'bloque', start = 0, end, anchorY, top = false, scale = 1 }) {
   const words = noShout(clean(text)).split(' ').filter(Boolean);
   if (!words.length || !(end > start)) return [];
   if (!LAYOUTS.includes(layout)) throw new Error(`maquetación inválida: ${layout}`);
@@ -239,10 +256,11 @@ export function textEvents({ text, keyword, accent = ACCENTS.amarillo, layout = 
     let y = place(h);
     let idx = 0;
     const c = assColor(accent);
+    const base = assColor(ink);
     for (const line of lines) {
       const parts = line.map((w) => {
         const i = idx++;
-        const color = i === k ? `\\1c${c}` : '\\1c&HFFFFFF&';
+        const color = i === k ? `\\1c${c}` : `\\1c${base}`;
         if (layout === 'palabra') {
           const t0 = Math.round(i * 110);
           return `{${color}\\alpha&HFF&\\t(${t0},${t0 + 140},\\alpha&H00&)}${w}`;
@@ -270,9 +288,10 @@ export function textEvents({ text, keyword, accent = ACCENTS.amarillo, layout = 
     let y = place(lines.length * lh);
     let idx = 0;
     const c = assColor(accent);
+    const base = assColor(ink);
     lines.forEach((line, li) => {
       const d = li * 120;
-      const parts = line.map((w) => (idx++ === k ? `{\\i1\\1c${c}}${w}{\\i0\\1c&HFFFFFF&}` : w));
+      const parts = line.map((w) => (idx++ === k ? `{\\i1\\1c${c}}${w}{\\i0\\1c${base}}` : w));
       ev.push(
         `Dialogue: 1,${assTime(start)},${assTime(end)},Serif,,0,0,0,,` +
           `{\\an5\\fs${size}\\move(${CX},${y + lh / 2 + 12},${CX},${y + lh / 2},${d},${d + 320})` +
@@ -304,10 +323,10 @@ export function textEvents({ text, keyword, accent = ACCENTS.amarillo, layout = 
 const ANCHOR = { arriba: SAFE_TOP + 180, centro: 860, abajo: 1220 };
 
 /** .ass del texto de un clip de fondo (todo el vídeo). */
-export function brollAss({ text, keyword, accent, layout = 'bloque', position = 'centro', durationS }) {
+export function brollAss({ text, keyword, accent, ink = INKS.blanco, layout = 'bloque', position = 'centro', durationS }) {
   const anchorY = ANCHOR[position] ?? ANCHOR.centro;
-  const events = textEvents({ text, keyword, accent, layout, start: 0, end: durationS + 1, anchorY });
-  return header(STYLES).concat(events).join('\n') + '\n';
+  const events = textEvents({ text, keyword, accent, ink, layout, start: 0, end: durationS + 1, anchorY });
+  return header(stylesFor(ink)).concat(events).join('\n') + '\n';
 }
 
 // Subtítulos de los vídeos hablando: a la altura del pecho, lejos de la cara.
@@ -336,13 +355,13 @@ export function planKeywords(chunks) {
  * .ass de un vídeo hablando: gancho arriba los primeros segundos y subtítulos
  * cortos en minúsculas con la palabra clave grande en el acento.
  */
-export function talkingAss({ chunks, accent = ACCENTS.amarillo, hook = null, hookKeyword = null, hookLayout = 'titular', hookS = 3 }) {
+export function talkingAss({ chunks, accent = ACCENTS.amarillo, ink = INKS.blanco, hook = null, hookKeyword = null, hookLayout = 'titular', hookS = 3 }) {
   const events = [];
   if (hook) {
     const layout = hookLayout === 'caja' || hookLayout === 'serif' ? hookLayout : 'titular';
     // Arriba, por encima de la cara; un poco más pequeño para no taparla.
     events.push(
-      ...textEvents({ text: hook, keyword: hookKeyword, accent, layout, start: 0, end: hookS, anchorY: SAFE_TOP + 10, top: true, scale: 0.8 })
+      ...textEvents({ text: hook, keyword: hookKeyword, accent, ink, layout, start: 0, end: hookS, anchorY: SAFE_TOP + 10, top: true, scale: 0.8 })
         .map((l) => l.replace('}', '\\fad(0,200)}'))
     );
   }
@@ -362,7 +381,7 @@ export function talkingAss({ chunks, accent = ACCENTS.amarillo, hook = null, hoo
       events.push(...bigWord({ start: c.start, end: c.end, y: Math.round(y), text: words[k], size, accent, delay: small.length ? 0.06 : 0 }));
     }
   });
-  return header(STYLES).concat(events).join('\n') + '\n';
+  return header(stylesFor(ink)).concat(events).join('\n') + '\n';
 }
 
 /**
@@ -399,15 +418,16 @@ function hashOf(id) {
 }
 const oneOf = (list, value, h) => (list.includes(value) ? value : list[h % list.length]);
 
-/** Aspecto de una variante: acento, maquetación, posición, movimiento y arranque. Puro. */
+/** Aspecto de una variante: acento, tinta, maquetación, posición, movimiento y arranque. Puro. */
 export function lookFor(variantId, p, kind) {
   const h = hashOf(variantId);
   const accentKey =
-    p.accent in ACCENTS ? p.accent
+    Object.hasOwn(ACCENTS, p.accent) ? p.accent
     : kind === 'talking' && p.subs in SUB_STYLES ? SUB_STYLES[p.subs]
     : ['amarillo', 'dorado', 'amarillo', 'arena'][h % 4];
   return {
     accent: ACCENTS[accentKey],
+    ink: Object.hasOwn(INKS, p.ink) ? INKS[p.ink] : INKS.blanco,
     layout: oneOf(LAYOUTS, p.layout, h >>> 3),
     position: oneOf(POSITIONS, p.position, h >>> 6),
     motion: oneOf(MOTIONS, p.motion, h >>> 9),
