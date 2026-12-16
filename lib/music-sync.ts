@@ -19,10 +19,10 @@ export function titleFromFile(name: string): string {
 //   energetica = gancho potente / energía · epica = autoridad, éxito, intros cinematic/brass
 //   chill = reflexivo, emotivo · lofi = tranquilo, tecnología, synthwave
 const RULES: [MusicStyle, RegExp][] = [
-  ['epica', /cinematic|brass|intro|epic|timeless|not like us|money so big|million dollar|like that|freedom/i],
-  ['lofi', /lofi|lo-fi|synthwave|blade runner|new computers|computer|dragonfly/i],
-  ['energetica', /funk|phonk|bass boosted|sprinter|remix|\bhot\b|20 min|tell em|opr|gesaffelstein|kiss me|death rattle|vampire/i],
-  ['chill', /feeling blue|dark red|pink|white|broken heart|sax|slowed|beanie|empty|temporary/i],
+  ['epica', /cinematic|brass|intro|epic|timeless|not like us|money so big|million dollar|like that|freedom|death rattle/i],
+  ['lofi', /lofi|lo-fi|synthwave|blade runner|new computers|computer|dragonfly|head is empty|only temporary/i],
+  ['energetica', /funk|phonk|bass boosted|sprinter|remix|\bhot\b|20 min|tell em|opr|gesaffelstein|kiss me/i],
+  ['chill', /feeling blue|dark red|pink|white|broken heart|sax|slowed|beanie|vampire/i],
 ];
 
 /** Estilo según la carpeta (si se llama como un estilo) o el título. Por defecto, energética. */
