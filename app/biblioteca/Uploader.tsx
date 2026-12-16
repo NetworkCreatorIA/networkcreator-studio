@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/utils/supabase/client';
+import { registerClip } from './actions';
 
 type Kind = 'broll' | 'talking' | 'unknown';
 
@@ -45,14 +46,11 @@ export default function Uploader({ userId }: { userId: string }) {
         if (up.error) {
           errs.push(`${file.name}: ${up.error.message}`);
         } else {
-          const ins = await supabase.from('studio_clips').insert({
-            user_id: userId,
-            kind,
-            kind_source: 'user',
-            storage_path: path,
-            file_name: file.name.slice(0, 200),
-          });
-          if (ins.error) errs.push(`${file.name}: ${ins.error.message}`);
+          try {
+            await registerClip({ path, fileName: file.name, kind });
+          } catch (e) {
+            errs.push(`${file.name}: ${e instanceof Error ? e.message : 'error al registrar'}`);
+          }
         }
       }
       setProgress({ done: i + 1, total: list.length });

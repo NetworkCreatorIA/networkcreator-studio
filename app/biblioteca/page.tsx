@@ -1,6 +1,8 @@
 import { createClient } from '@/utils/supabase/server';
 import { contentForecast, PLANS, type PlanId } from '@/lib/plan';
 import Uploader from './Uploader';
+import KindButtons from './KindButtons';
+import Nav from '@/app/Nav';
 
 type Clip = {
   id: string;
@@ -22,6 +24,9 @@ export default async function BibliotecaPage() {
   const { data: claims } = await supabase.auth.getClaims();
   const userId = claims!.claims.sub as string;
 
+  // Primera visita: crea su perfil de Studio (sin plan).
+  await supabase.from('studio_profiles').upsert({ user_id: userId }, { onConflict: 'user_id', ignoreDuplicates: true });
+
   const [{ data: profile }, { data: clips }] = await Promise.all([
     supabase.from('studio_profiles').select('plan, daily_limit').eq('user_id', userId).maybeSingle(),
     supabase
@@ -41,12 +46,12 @@ export default async function BibliotecaPage() {
 
   return (
     <main className="wrap">
+      <Nav active="biblioteca" />
       <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12 }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <span className="eyebrow">Biblioteca</span>
           <h1 style={{ fontSize: 28 }}>Tu contenido</h1>
         </div>
-        <a href="/logout" className="muted" style={{ fontSize: 13 }}>Salir</a>
       </header>
 
       <section className="card" aria-label="Previsión de contenido" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -73,9 +78,17 @@ export default async function BibliotecaPage() {
             {list.map((c) => (
               <li key={c.id} className="card" style={{ padding: 12, display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center' }}>
                 <span style={{ fontSize: 14, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.file_name ?? 'clip'}</span>
-                <span className="muted" style={{ fontSize: 12, flex: 'none' }}>
-                  {KIND_LABEL[c.kind]} · {c.times_used === 0 ? 'Nuevo' : `Usado ${c.times_used}×`}
-                </span>
+                {c.status === 'uploaded' || c.status === 'processing' ? (
+                  <span className="muted" style={{ fontSize: 12, flex: 'none' }}>Analizando…</span>
+                ) : c.status === 'failed' ? (
+                  <span style={{ fontSize: 12, flex: 'none', color: '#ff8a8a' }}>No se ha podido leer</span>
+                ) : c.kind === 'unknown' ? (
+                  <KindButtons clipId={c.id} />
+                ) : (
+                  <span className="muted" style={{ fontSize: 12, flex: 'none' }}>
+                    {KIND_LABEL[c.kind]} · {c.times_used === 0 ? 'Nuevo' : `Usado ${c.times_used}×`}
+                  </span>
+                )}
               </li>
             ))}
           </ul>

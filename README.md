@@ -25,9 +25,11 @@ con su cuenta de siempre. Todas las tablas nuevas llevan el prefijo `studio_`.
 - [x] Esquema de base de datos (aplicado en Supabase)
 - [x] Motor de render probado: quita el audio de los clips de fondo, frase, color, ritmo, música
 - [x] Frases + título + 5 hashtags con Claude
-- [ ] Clasificación automática de clips mezclados
-- [ ] Pantalla de variantes y cola del día
-- [ ] Librería de música con licencia
+- [x] Clasificación automática de clips mezclados (Silero VAD; si duda, pregunta al usuario)
+- [x] Variantes: 10 por clip, lo más distintas posible (color, música, ritmo, frase)
+- [x] Hoy: reparte el límite diario entre las 9:00 y las 21:00 (Madrid), alternando clips
+- [ ] Librería de música con licencia (el worker la lee de `STUDIO_MUSIC_DIR/<estilo>/`)
+- [ ] Publicación automática en Instagram (fase 2)
 
 ## Puesta en marcha
 

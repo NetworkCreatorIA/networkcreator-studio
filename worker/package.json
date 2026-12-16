@@ -1,0 +1,13 @@
+{
+  "name": "networkcreator-studio-worker",
+  "private": true,
+  "type": "module",
+  "description": "Worker de render y clasificación. Corre en un servidor propio con ffmpeg, no en Vercel.",
+  "scripts": {
+    "start": "node index.mjs"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.45.4",
+    "onnxruntime-node": "1.31.1"
+  }
+}

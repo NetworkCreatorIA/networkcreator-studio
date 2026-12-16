@@ -1,0 +1,92 @@
+// Plan de variantes de un clip: qué color, música y ritmo lleva cada una.
+// Buscamos que las variantes se parezcan lo menos posible entre sí: cada nueva
+// elige la combinación más distinta (en nº de dimensiones) a las ya elegidas.
+
+export const COLORS = ['original', 'oscuro', 'claro', 'opaco', 'calido', 'bn'] as const;
+export const MUSIC_STYLES = ['energetica', 'chill', 'epica', 'lofi'] as const;
+export const PACES = ['normal', 'rapido', 'lento'] as const;
+
+export type Color = (typeof COLORS)[number];
+export type MusicStyle = (typeof MUSIC_STYLES)[number];
+export type Pace = (typeof PACES)[number];
+
+export type VariantPlan = {
+  color: Color;
+  music: MusicStyle | null; // null = sin música (solo vídeos hablando)
+  pace: Pace;
+  phraseIndex: number | null; // índice de la frase generada; null en vídeos hablando
+};
+
+export type PlanOptions = {
+  kind: 'broll' | 'talking';
+  count: number;
+  colors?: readonly Color[];
+  music?: readonly MusicStyle[];
+  paces?: readonly Pace[];
+  /** Vídeos hablando: ¿música de fondo con ducking? */
+  talkingMusic?: boolean;
+  seed?: number;
+};
+
+// PRNG pequeño y determinista para que el plan sea reproducible en tests.
+function mulberry32(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function pick<T>(allowed: readonly T[] | undefined, all: readonly T[]): T[] {
+  const set = (allowed ?? all).filter((x) => all.includes(x));
+  return set.length ? [...new Set(set)] : [...all];
+}
+
+type Combo = { color: Color; music: MusicStyle | null; pace: Pace };
+
+const distance = (a: Combo, b: Combo) =>
+  Number(a.color !== b.color) + Number(a.music !== b.music) + Number(a.pace !== b.pace);
+
+export function planVariants(opts: PlanOptions): VariantPlan[] {
+  const count = Math.max(0, Math.min(50, Math.floor(opts.count)));
+  const rand = mulberry32(opts.seed ?? Date.now());
+  const colors = pick(opts.colors, COLORS);
+  // Fondo: SIEMPRE con música (el audio original se quita). Hablando: opcional.
+  const music: (MusicStyle | null)[] =
+    opts.kind === 'broll' || opts.talkingMusic ? pick(opts.music, MUSIC_STYLES) : [null];
+  // El ritmo solo cambia en clips de fondo: en hablando la voz iría acelerada.
+  const paces: Pace[] = opts.kind === 'broll' ? pick(opts.paces, PACES) : ['normal'];
+
+  const all: Combo[] = [];
+  for (const c of colors) for (const m of music) for (const p of paces) all.push({ color: c, music: m, pace: p });
+  // Barajamos para que el desempate no sea siempre el mismo.
+  for (let i = all.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [all[i], all[j]] = [all[j], all[i]];
+  }
+
+  const chosen: Combo[] = [];
+  const uses = new Map<Combo, number>();
+  while (chosen.length < count) {
+    let best = all[0];
+    let bestScore = -Infinity;
+    for (const cand of all) {
+      // Primero las combinaciones menos repetidas; luego la más distinta a la más parecida ya elegida;
+      // y si empatan, la que más se aleja de la anterior.
+      const minD = chosen.length ? Math.min(...chosen.map((c) => distance(c, cand))) : 3;
+      const lastD = chosen.length ? distance(chosen[chosen.length - 1], cand) : 3;
+      const score = -(uses.get(cand) ?? 0) * 100 + minD * 10 + lastD;
+      if (score > bestScore) {
+        bestScore = score;
+        best = cand;
+      }
+    }
+    chosen.push(best);
+    uses.set(best, (uses.get(best) ?? 0) + 1);
+  }
+
+  return chosen.map((c, i) => ({ ...c, phraseIndex: opts.kind === 'broll' ? i : null }));
+}

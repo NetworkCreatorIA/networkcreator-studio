@@ -9,7 +9,8 @@ import { createClient } from '@supabase/supabase-js';
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { renderVariant } from './render.mjs';
+import { renderVariant, probe } from './render.mjs';
+import { classifyClip } from './classify.mjs';
 
 const BUCKET = 'studio-clips';
 const MAX_ATTEMPTS = 3;
@@ -67,7 +68,40 @@ async function renderJob({ variant_id }) {
   }
 }
 
-const HANDLERS = { render_variant: renderJob };
+// Lee duración y tamaño del clip y, si el usuario lo subió "mezclado",
+// decide si es de fondo o hablando. Si hay dudas se queda en "unknown" y la
+// app le pide al usuario que lo confirme.
+async function classifyJob({ clip_id }) {
+  const { data: clip, error } = await supabase
+    .from('studio_clips')
+    .select('id, kind, storage_path')
+    .eq('id', clip_id)
+    .single();
+  if (error) throw error;
+  await supabase.from('studio_clips').update({ status: 'processing' }).eq('id', clip.id);
+  const dir = await mkdtemp(path.join(tmpdir(), 'studio-cls-'));
+  try {
+    const dl = await supabase.storage.from(BUCKET).download(clip.storage_path);
+    if (dl.error) throw dl.error;
+    const input = path.join(dir, 'in' + path.extname(clip.storage_path));
+    await writeFile(input, Buffer.from(await dl.data.arrayBuffer()));
+    const meta = await probe(input);
+    const update = { duration_s: meta.durationS, width: meta.width, height: meta.height, status: 'ready' };
+    if (clip.kind === 'unknown') {
+      const r = await classifyClip(input);
+      update.kind = r.kind;
+      update.kind_source = 'auto';
+    }
+    await supabase.from('studio_clips').update(update).eq('id', clip.id);
+  } catch (e) {
+    await supabase.from('studio_clips').update({ status: 'failed' }).eq('id', clip.id);
+    throw e;
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+const HANDLERS = { render_variant: renderJob, classify_clip: classifyJob };
 
 async function tick() {
   const { data, error } = await supabase.rpc('studio_claim_job');

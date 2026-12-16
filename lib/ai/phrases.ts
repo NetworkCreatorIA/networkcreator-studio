@@ -44,6 +44,8 @@ export async function generatePhrases(input: {
   clipDescription: string;
   formats: string[];
   count: number;
+  /** Vídeo hablando: no lleva texto encima, solo título y hashtags. */
+  talking?: boolean;
 }): Promise<PhrasesResult> {
   const client = new Anthropic();
   const schema = z.toJSONSchema(Output);
@@ -62,7 +64,10 @@ export async function generatePhrases(input: {
           `Nicho de la cuenta: ${input.niche}\n` +
           `Qué se ve en el clip: ${input.clipDescription}\n` +
           `Formatos a usar: ${input.formats.join(' | ')}\n` +
-          `Número de frases: ${input.count} (repártelas entre los formatos).`,
+          `Número de frases: ${input.count} (repártelas entre los formatos).` +
+          (input.talking
+            ? '\nOjo: este es un vídeo HABLANDO (se mantiene la voz). La frase es solo un gancho de referencia; lo importante es el título y los hashtags.'
+            : ''),
       },
     ],
   });
