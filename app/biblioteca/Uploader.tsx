@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/utils/supabase/client';
 import { registerClip } from './actions';
+import { createMontage, finishTakes } from '@/app/proyectos/takes';
 
 type Kind = 'broll' | 'talking' | 'unknown';
 
@@ -22,19 +23,45 @@ export default function Uploader({ userId, idea }: { userId: string; idea?: { id
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
   const [open, setOpen] = useState(false);
+  // Varios vídeos hablando: ¿un vídeo grabado en tomas o vídeos distintos?
+  const [ask, setAsk] = useState<File[] | null>(null);
 
   function pick(k: Kind) {
     setKind(k);
     input.current?.click();
   }
 
-  async function upload(files: FileList | null) {
+  function upload(files: FileList | null) {
     if (!files?.length) return;
-    const supabase = createClient();
     const list = Array.from(files).filter((f) => f.type.startsWith('video/'));
+    if (!list.length) return;
+    // Una idea es un solo vídeo: si llegan varios, son sus tomas.
+    if (idea && list.length > 1) return send(list, true);
+    if (!idea && kind === 'talking' && list.length > 1) {
+      setOpen(false);
+      setAsk(list);
+      return;
+    }
+    return send(list, false);
+  }
+
+  async function send(list: File[], asTakes: boolean) {
+    setAsk(null);
+    const supabase = createClient();
     const errs: string[] = [];
     setErrors([]);
     setProgress({ done: 0, total: list.length });
+    let takeOf: string | undefined;
+    let sent = 0;
+    if (asTakes) {
+      try {
+        takeOf = await createMontage({ count: list.length, ideaId: idea?.id });
+      } catch (e) {
+        setErrors([e instanceof Error ? e.message : 'No se ha podido crear el proyecto']);
+        setProgress(null);
+        return;
+      }
+    }
 
     for (let i = 0; i < list.length; i++) {
       const file = list[i];
@@ -48,7 +75,8 @@ export default function Uploader({ userId, idea }: { userId: string; idea?: { id
           errs.push(`${file.name}: ${up.error.message}`);
         } else {
           try {
-            await registerClip({ path, fileName: file.name, kind: idea ? 'talking' : kind, ideaId: idea?.id });
+            await registerClip({ path, fileName: file.name, kind: idea || takeOf ? 'talking' : kind, ideaId: takeOf ? undefined : idea?.id, takeOf });
+            sent++;
           } catch (e) {
             errs.push(`${file.name}: ${e instanceof Error ? e.message : 'error al registrar'}`);
           }
@@ -57,6 +85,7 @@ export default function Uploader({ userId, idea }: { userId: string; idea?: { id
       setProgress({ done: i + 1, total: list.length });
     }
 
+    if (takeOf) await finishTakes(takeOf, sent).catch(() => null);
     setErrors(errs);
     setProgress(null);
     setOpen(false);
@@ -71,10 +100,11 @@ export default function Uploader({ userId, idea }: { userId: string; idea?: { id
         <span className="eyebrow">Subir la grabación de esta idea</span>
         <p style={{ margin: 0, fontFamily: 'Space Grotesk, sans-serif', fontWeight: 700 }}>“{idea.hook}”</p>
         <p className="muted" style={{ margin: 0, fontSize: 13 }}>Se sube como vídeo hablando: mantenemos tu voz y le ponemos subtítulos.</p>
+        <p className="muted" style={{ margin: 0, fontSize: 13 }}>¿Lo grabaste a trozos? Elige todas las tomas a la vez: las ordenamos y las juntamos.</p>
         <button type="button" className="btn btn-primary" disabled={!!progress} onClick={() => input.current?.click()}>
-          Elegir vídeo
+          Elegir vídeo o tomas
         </button>
-        <input ref={input} type="file" accept="video/mp4,video/quicktime,video/webm" hidden onChange={(e) => upload(e.target.files)} />
+        <input ref={input} type="file" accept="video/mp4,video/quicktime,video/webm" multiple hidden onChange={(e) => upload(e.target.files)} />
         {progress && <p role="status" style={{ margin: 0, fontSize: 14 }}>Subiendo…</p>}
         {errors.length > 0 && (
           <ul role="alert" style={{ margin: 0, paddingLeft: 18, color: '#ff8a8a', fontSize: 13 }}>
@@ -111,6 +141,21 @@ export default function Uploader({ userId, idea }: { userId: string; idea?: { id
               </button>
             ))}
           </div>
+        </div>
+      )}
+      {ask && (
+        <div className="card" role="dialog" aria-label="¿Qué son estos vídeos?" style={{ display: 'flex', flexDirection: 'column', gap: 10, borderColor: '#7b5cff' }}>
+          <p style={{ margin: 0, fontWeight: 600 }}>Has elegido {ask.length} vídeos hablando. ¿Qué son?</p>
+          <button type="button" className="btn btn-primary" onClick={() => send(ask, true)} style={{ textAlign: 'left' }}>
+            Un solo vídeo grabado en {ask.length} tomas
+            <span style={{ display: 'block', fontSize: 12, fontWeight: 400, opacity: 0.85 }}>Las ordenamos por lo que dices, quitamos las repetidas y las juntamos.</span>
+          </button>
+          <button type="button" className="btn" onClick={() => send(ask, false)} style={{ textAlign: 'left' }}>
+            {ask.length} vídeos distintos
+            <span style={{ display: 'block', fontSize: 12, fontWeight: 400, opacity: 0.85 }}>Cada uno es un proyecto con sus 10 vídeos.</span>
+          </button>
+          <button type="button" className="muted" onClick={() => { setAsk(null); if (input.current) input.current.value = ''; }}
+            style={{ background: 'none', border: 0, fontSize: 13, cursor: 'pointer', alignSelf: 'flex-start' }}>Cancelar</button>
         </div>
       )}
       <input

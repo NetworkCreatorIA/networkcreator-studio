@@ -8,7 +8,7 @@ export default async function EstadisticasPage() {
   const supabase = await createClient();
   const [{ data: rows }, { count: clips }, { data: profile }] = await Promise.all([
     supabase.from('studio_variants').select('created_at, status, scheduled_for').order('created_at', { ascending: false }).limit(5000),
-    supabase.from('studio_clips').select('id', { count: 'exact', head: true }),
+    supabase.from('studio_clips').select('id', { count: 'exact', head: true }).is('take_of', null),
     supabase.from('studio_profiles').select('instagram_handle').maybeSingle(),
   ]);
   const all = (rows ?? []) as VideoRow[];

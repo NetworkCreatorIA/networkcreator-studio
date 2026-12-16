@@ -8,14 +8,22 @@ type Kind = 'broll' | 'talking' | 'unknown';
 const KINDS: Kind[] = ['broll', 'talking', 'unknown'];
 
 /** Registra un clip ya subido al bucket y encola su análisis. */
-export async function registerClip(input: { path: string; fileName: string; kind: Kind; ideaId?: string }) {
+export async function registerClip(input: { path: string; fileName: string; kind: Kind; ideaId?: string; takeOf?: string }) {
   const { supabase, userId } = await requireUser();
   if (!KINDS.includes(input.kind)) throw new Error('Tipo de clip inválido');
   if (!input.path.startsWith(`${userId}/`) || input.path.includes('..')) throw new Error('Ruta inválida');
 
+  // Toma de un vídeo grabado a trozos: el montaje tiene que ser suyo (RLS).
+  let takeOf: string | null = null;
+  if (input.takeOf) {
+    const { data: m } = await supabase.from('studio_clips').select('id, is_montage').eq('id', input.takeOf).maybeSingle();
+    if (!m?.is_montage) throw new Error('No encuentro ese proyecto');
+    takeOf = m.id;
+  }
+
   // Grabación de una idea: tiene que ser suya (RLS) y siempre es un vídeo hablando.
   let ideaId: string | null = null;
-  if (input.ideaId) {
+  if (input.ideaId && !takeOf) {
     const { data: idea } = await supabase.from('studio_ideas').select('id').eq('id', input.ideaId).maybeSingle();
     if (!idea) throw new Error('No encuentro esa idea');
     ideaId = idea.id;
@@ -25,7 +33,8 @@ export async function registerClip(input: { path: string; fileName: string; kind
     .from('studio_clips')
     .insert({
       user_id: userId,
-      kind: ideaId ? 'talking' : input.kind,
+      kind: ideaId || takeOf ? 'talking' : input.kind,
+      take_of: takeOf,
       kind_source: 'user',
       idea_id: ideaId,
       storage_path: input.path,

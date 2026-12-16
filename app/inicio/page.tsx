@@ -6,6 +6,8 @@ import AutoRefresh from '@/app/AutoRefresh';
 import Uploader from '@/app/biblioteca/Uploader';
 import KindButtons from '@/app/biblioteca/KindButtons';
 import AutoGenerate from '@/app/biblioteca/AutoGenerate';
+import AutoOrderTakes from '@/app/proyectos/AutoOrderTakes';
+import { takesReady } from '@/lib/takes';
 
 const BUCKET = 'studio-clips';
 
@@ -18,6 +20,9 @@ type Clip = {
   storage_path: string;
   autogen_at: string | null;
   created_at: string;
+  is_montage: boolean;
+  takes_expected: number | null;
+  takes_ordered_at: string | null;
 };
 type Stats = VariantCounts & { thumb: string | null; first: string | null };
 
@@ -44,7 +49,8 @@ export default async function InicioPage({ searchParams }: { searchParams: { ide
   const [{ data: clips }, { data: variantRows }, { data: last }] = await Promise.all([
     supabase
       .from('studio_clips')
-      .select('id, kind, file_name, title, status, storage_path, autogen_at, created_at')
+      .select('id, kind, file_name, title, status, storage_path, autogen_at, created_at, is_montage, takes_expected, takes_ordered_at')
+      .is('take_of', null)
       .order('created_at', { ascending: false })
       .limit(120),
     supabase.from('studio_variants').select('clip_id, status, output_path, scheduled_for').order('created_at', { ascending: true }).limit(3000),
@@ -68,6 +74,14 @@ export default async function InicioPage({ searchParams }: { searchParams: { ide
   }
 
   const all = (clips ?? []) as Clip[];
+  // Vídeos grabados en tomas: cuando están todas analizadas, se ordenan y se montan.
+  const waiting = all.filter((c) => c.is_montage && c.status === 'uploaded' && !c.takes_ordered_at);
+  const { data: takeRows } = waiting.length
+    ? await supabase.from('studio_clips').select('take_of, status, created_at').in('take_of', waiting.map((c) => c.id)).limit(2000)
+    : { data: [] as { take_of: string; status: string; created_at: string }[] };
+  const toOrder = waiting
+    .filter((c) => takesReady(c, (takeRows ?? []).filter((t) => t.take_of === c.id)))
+    .map((c) => c.id);
   // «Proyecto día N» por orden de subida (el más antiguo es el día 1).
   const ordinal = new Map(all.map((c, i) => [c.id, all.length - i]));
   const stageOf = new Map(all.map((c) => [c.id, projectStage(c, perClip.get(c.id))]));
@@ -75,7 +89,9 @@ export default async function InicioPage({ searchParams }: { searchParams: { ide
   const list = all.filter((c) => IN_FILTER[filter](stageOf.get(c.id)!));
   const toReview = all.filter((c) => stageOf.get(c.id) === 'review');
   // Miniaturas: el primer vídeo ya montado del proyecto (con su texto); si no, el clip.
-  const thumbs = list.map((c) => perClip.get(c.id)?.thumb ?? c.storage_path);
+  // Un montaje de tomas aún no tiene vídeo.
+  const clipPath = (c: Clip) => (c.is_montage && c.status !== 'ready' ? null : c.storage_path);
+  const thumbs = list.map((c) => perClip.get(c.id)?.thumb ?? clipPath(c)).filter((p): p is string => !!p);
   const signed = new Map<string, string>();
   if (thumbs.length) {
     const { data } = await supabase.storage.from(BUCKET).createSignedUrls(thumbs.slice(0, 60), 3600);
@@ -107,6 +123,7 @@ export default async function InicioPage({ searchParams }: { searchParams: { ide
           : `Montando ${rendering} vídeo${rendering === 1 ? '' : 's'}… aparecen solos`}
       />
       <AutoGenerate clips={pending} />
+      <AutoOrderTakes ids={toOrder} />
 
       <section style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
         <h1 style={{ fontSize: 28 }}>Inicio</h1>
@@ -165,10 +182,12 @@ export default async function InicioPage({ searchParams }: { searchParams: { ide
           <div className="grid-916">
             {list.map((c) => {
               const st = perClip.get(c.id);
-              const path = st?.thumb ?? c.storage_path;
-              const url = signed.get(path);
+              const path = st?.thumb ?? clipPath(c);
+              const url = path ? signed.get(path) : undefined;
               const stage = stageOf.get(c.id)!;
-              const badge = badgeFor(stage, st);
+              const badge = c.is_montage && stage === 'analyzing'
+                ? c.status === 'processing' ? 'Juntando las tomas…' : 'Ordenando las tomas…'
+                : badgeFor(stage, st);
               const when = new Intl.DateTimeFormat('es-ES', { timeZone: DEFAULT_TZ, day: 'numeric', month: 'short' }).format(new Date(c.created_at));
               const media = (
                 <div className="tile-media">

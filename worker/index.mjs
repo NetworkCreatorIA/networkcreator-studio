@@ -19,6 +19,8 @@ import { clipFaces } from './faces.mjs';
 import { planSfx, sfxFiles } from './sfx.mjs';
 import { createMusicPicker, musicStartFor } from './music.mjs';
 import { planCuts, remapWords, mapTime, totalLength } from '../lib/cuts.ts';
+import { trimWindow, mergeWords } from '../lib/takes.ts';
+import { assembleTakes } from './takes.mjs';
 
 const BUCKET = 'studio-clips';
 const MAX_ATTEMPTS = 3;
@@ -209,7 +211,7 @@ const framePath = (userId, clipId, i) => `${userId}/frames/${clipId}/${i}.jpg`;
 async function classifyJob({ clip_id }) {
   const { data: clip, error } = await supabase
     .from('studio_clips')
-    .select('id, user_id, kind, storage_path')
+    .select('id, user_id, kind, storage_path, take_of')
     .eq('id', clip_id)
     .single();
   if (error) throw error;
@@ -221,10 +223,11 @@ async function classifyJob({ clip_id }) {
     const input = path.join(dir, 'in' + path.extname(clip.storage_path));
     await writeFile(input, Buffer.from(await dl.data.arrayBuffer()));
     const meta = await probe(input);
-    const update = { duration_s: meta.durationS, width: meta.width, height: meta.height, status: 'ready' };
+    const update = { duration_s: meta.durationS, width: meta.width, height: meta.height, recorded_at: meta.createdAt, status: 'ready' };
     // "El clip manda": 3 fotogramas para que la IA vea qué sale (tema de la frase y gradación).
     // Si falla, la IA escribe sin verlo, como antes.
-    try {
+    // (Las tomas sueltas no: los fotogramas se sacan del vídeo ya montado.)
+    if (!clip.take_of) try {
       const stills = await stillFrames(input, meta.durationS);
       for (const [i, buf] of stills.entries()) {
         const up = await supabase.storage.from(BUCKET).upload(framePath(clip.user_id, clip.id, i), buf, { contentType: 'image/jpeg', upsert: true });
@@ -279,7 +282,71 @@ async function transcribeJob({ clip_id }) {
   }
 }
 
-const HANDLERS = { render_variant: renderJob, classify_clip: classifyJob, transcribe_clip: transcribeJob };
+// Vídeo grabado en tomas: se pegan en el orden decidido (takes_order), cada
+// una de su primera palabra a la última, y el resultado es el clip del proyecto.
+async function assembleJob({ clip_id }) {
+  const { data: m, error } = await supabase
+    .from('studio_clips')
+    .select('id, user_id, storage_path, is_montage, takes_order')
+    .eq('id', clip_id)
+    .single();
+  if (error) throw error;
+  if (!m.is_montage) throw new Error('No es un vídeo en tomas');
+  const ids = (Array.isArray(m.takes_order) ? m.takes_order : []).filter((s) => s && !s.skip).map((s) => s.id);
+  if (!ids.length) throw new Error('No hay tomas que montar');
+  const { data: takes, error: tErr } = await supabase
+    .from('studio_clips')
+    .select('id, storage_path, duration_s, transcript, status')
+    .eq('take_of', m.id)
+    .in('id', ids);
+  if (tErr) throw tErr;
+  const byId = new Map((takes ?? []).map((t) => [t.id, t]));
+  const dir = await mkdtemp(path.join(tmpdir(), 'studio-takes-'));
+  try {
+    const parts = [];
+    for (const [i, id] of ids.entries()) {
+      const t = byId.get(id);
+      if (!t || t.status !== 'ready') continue;
+      const dl = await supabase.storage.from(BUCKET).download(t.storage_path);
+      if (dl.error) throw dl.error;
+      const file = path.join(dir, `t${i}${path.extname(t.storage_path)}`);
+      await writeFile(file, Buffer.from(await dl.data.arrayBuffer()));
+      const meta = await probe(file);
+      if (!meta.hasAudio) continue;
+      const words = Array.isArray(t.transcript?.words) ? t.transcript.words : [];
+      parts.push({ file, words, ...trimWindow(words, meta.durationS) });
+    }
+    if (!parts.length) throw new Error('Ninguna toma se puede montar');
+    const out = path.join(dir, 'montaje.mp4');
+    await assembleTakes(parts, out);
+    const meta = await probe(out);
+    const up = await supabase.storage
+      .from(BUCKET)
+      .upload(m.storage_path, await readFile(out), { contentType: 'video/mp4', upsert: true });
+    if (up.error) throw up.error;
+    try {
+      const stills = await stillFrames(out, meta.durationS);
+      for (const [i, buf] of stills.entries()) {
+        await supabase.storage.from(BUCKET).upload(framePath(m.user_id, m.id, i), buf, { contentType: 'image/jpeg', upsert: true });
+      }
+    } catch (e) {
+      console.error(`[montaje ${m.id}] fotogramas:`, e?.message ?? e);
+    }
+    const transcript = { language: takes.find((t) => t.transcript?.language)?.transcript.language ?? null, words: mergeWords(parts) };
+    const { error: uErr } = await supabase
+      .from('studio_clips')
+      .update({ status: 'ready', duration_s: meta.durationS, width: meta.width, height: meta.height, transcript })
+      .eq('id', m.id);
+    if (uErr) throw uErr;
+  } catch (e) {
+    await supabase.from('studio_clips').update({ status: 'failed' }).eq('id', clip_id);
+    throw e;
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+const HANDLERS = { render_variant: renderJob, classify_clip: classifyJob, transcribe_clip: transcribeJob, assemble_takes: assembleJob };
 
 async function tick() {
   const { data, error } = await supabase.rpc('studio_claim_job');

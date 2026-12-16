@@ -234,6 +234,11 @@ export function run(cmd, args) {
   });
 }
 
+function validDate(x) {
+  const d = x ? new Date(x) : null;
+  return d && Number.isFinite(d.getTime()) && d.getFullYear() > 2005 ? d.toISOString() : null;
+}
+
 export async function probe(file) {
   const { out } = await run('ffprobe', ['-v', 'error', '-print_format', 'json', '-show_streams', '-show_format', file]);
   const j = JSON.parse(out);
@@ -244,6 +249,8 @@ export async function probe(file) {
     width: video?.width ?? null,
     height: video?.height ?? null,
     hasAudio: Boolean(audio),
+    // Cuándo se grabó (metadatos del móvil), si viene.
+    createdAt: validDate(j.format?.tags?.creation_time ?? video?.tags?.creation_time ?? j.format?.tags?.['com.apple.quicktime.creationdate']),
   };
 }
 

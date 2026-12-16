@@ -1,4 +1,4 @@
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { createClient } from '@/utils/supabase/server';
 import { TREND_FORMATS } from '@/lib/ai/phrases';
 import { isProfileComplete, type ContentProfile } from '@/lib/profile';
@@ -14,6 +14,9 @@ import GenerateForm from '@/app/variantes/GenerateForm';
 import ProjectTitle from './ProjectTitle';
 import ReviewSchedule, { type ReviewVideo } from './ReviewSchedule';
 import Unschedule from './Unschedule';
+import TakesEditor, { type TakeView } from './TakesEditor';
+import AutoOrderTakes from '../AutoOrderTakes';
+import { recordingOrder, takesReady, takeText, type TakeSlot } from '@/lib/takes';
 
 const BUCKET = 'studio-clips';
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -41,14 +44,21 @@ export default async function ProyectoPage({ params }: { params: { id: string } 
 
   const { data: clip } = await supabase
     .from('studio_clips')
-    .select('id, kind, file_name, status, title, created_at, autogen_at, storage_path, transcript')
+    .select('id, kind, file_name, status, title, created_at, autogen_at, storage_path, transcript, take_of, is_montage, takes_expected, takes_ordered_at, takes_order')
     .eq('id', params.id)
     .maybeSingle();
   if (!clip) notFound();
+  // Una toma suelta no es un proyecto: se ve dentro de su montaje.
+  if (clip.take_of) redirect(`/proyectos/${clip.take_of}`);
+  type TakeRow = { id: string; file_name: string | null; recorded_at: string | null; created_at: string; duration_s: number | null; status: string; storage_path: string; transcript: unknown };
+  const { data: takeData } = clip.is_montage
+    ? await supabase.from('studio_clips').select('id, file_name, recorded_at, created_at, duration_s, status, storage_path, transcript').eq('take_of', clip.id).limit(60)
+    : { data: [] as TakeRow[] };
+  const takeRows = (takeData ?? []) as TakeRow[];
 
   const now = new Date();
   const [{ count: before }, { data: profile }, { data: vrows }, { data: takenRows }] = await Promise.all([
-    supabase.from('studio_clips').select('id', { count: 'exact', head: true }).lte('created_at', clip.created_at),
+    supabase.from('studio_clips').select('id', { count: 'exact', head: true }).is('take_of', null).lte('created_at', clip.created_at),
     supabase.from('studio_profiles').select('plan, daily_limit, content_description, topics, tone').eq('user_id', userId).maybeSingle(),
     supabase
       .from('studio_variants')
@@ -74,7 +84,12 @@ export default async function ProyectoPage({ params }: { params: { id: string } 
   const stepIdx = stage === 'review' ? 2 : stage === 'scheduled' || stage === 'published' ? 3 : stage === 'rendering' || stage === 'creating' ? 1 : 0;
   const name = projectName(clip.title, before ?? 1);
 
-  const paths = [clip.storage_path, ...variants.map((v) => v.output_path).filter((p): p is string => !!p)];
+  const montageWaiting = clip.is_montage && clip.status !== 'ready';
+  const paths = [
+    ...(montageWaiting ? [] : [clip.storage_path]),
+    ...variants.map((v) => v.output_path).filter((p): p is string => !!p),
+    ...takeRows.map((t) => t.storage_path),
+  ];
   const signed = new Map<string, string>();
   if (paths.length) {
     const { data } = await supabase.storage.from(BUCKET).createSignedUrls(paths, 3600);
@@ -115,6 +130,29 @@ export default async function ProyectoPage({ params }: { params: { id: string } 
   const taken = (takenRows ?? []).map((t) => new Date(t.scheduled_for as string).getTime());
   const suggestion = toReview.length ? suggestStart({ taken, n: toReview.length, dailyLimit: limit, now }) : null;
 
+  // Tomas: numeradas por orden de grabación; se enseñan en el orden del montaje.
+  const takeNum = new Map(recordingOrder(takeRows.map((t) => ({ ...t, fileName: t.file_name, recordedAt: t.recorded_at, createdAt: t.created_at }))).map((t, i) => [t.id, i + 1]));
+  const slots = (Array.isArray(clip.takes_order) ? clip.takes_order : []) as TakeSlot[];
+  const takeViews: TakeView[] = slots
+    .map((sl) => {
+      const t = takeRows.find((r) => r.id === sl.id);
+      if (!t) return null;
+      return {
+        id: t.id,
+        n: takeNum.get(t.id) ?? 0,
+        text: isTranscript(t.transcript) ? takeText(t.transcript.words) : '',
+        durationS: Number(t.duration_s) || 0,
+        skip: Boolean(sl.skip),
+        why: sl.why ?? null,
+        url: signed.get(t.storage_path) ?? null,
+      };
+    })
+    .filter((t): t is TakeView => t !== null);
+  const toOrder = clip.is_montage && clip.status === 'uploaded' && !clip.takes_ordered_at && takesReady(clip, takeRows) ? [clip.id] : [];
+  const takesLocked = clip.status !== 'ready'
+    ? 'Se está montando: espera a que termine para cambiar el orden.'
+    : planned.length > 0 ? 'Hay vídeos programados de este proyecto: desprográmalos para cambiar las tomas.' : null;
+
   const when = (iso: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('es-ES', { timeZone: DEFAULT_TZ, ...o }).format(new Date(iso));
   const pendingGen = clip.status === 'ready' && clip.kind !== 'unknown' && !clip.autogen_at && variants.length === 0;
 
@@ -123,9 +161,13 @@ export default async function ProyectoPage({ params }: { params: { id: string } 
       <Nav active="proyectos" />
       <AutoRefresh
         active={stage === 'analyzing' || stage === 'rendering' || stage === 'creating'}
-        label={stage === 'analyzing' ? 'Analizando el clip… se actualiza solo' : `Montando los vídeos (${counts.ready}/${counts.ready + counts.working})… aparecen solos`}
+        label={stage === 'analyzing'
+          ? clip.is_montage
+            ? clip.status === 'processing' ? 'Juntando las tomas en un solo vídeo… se actualiza solo' : `Escuchando tus ${takeRows.length} tomas para ordenarlas… se actualiza solo`
+            : 'Analizando el clip… se actualiza solo' : `Montando los vídeos (${counts.ready}/${counts.ready + counts.working})… aparecen solos`}
       />
       {pendingGen && <AutoGenerate clips={[{ id: clip.id, name }]} />}
+      <AutoOrderTakes ids={toOrder} />
 
       <header style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         <a href="/inicio" className="muted" style={{ fontSize: 13 }}>← Proyectos</a>
@@ -156,9 +198,13 @@ export default async function ProyectoPage({ params }: { params: { id: string } 
         <p className="card muted" style={{ margin: 0, fontSize: 14 }}>
           {counts.ready > 0
             ? `Volviendo a montar ${counts.working} vídeo${counts.working === 1 ? '' : 's'} con tus cambios. En un par de minutos los tienes aquí.`
-            : 'Estamos montando 10 vídeos distintos con este clip. Cuando estén, aquí podrás revisarlos y darles el visto bueno para programarlos.'}
+            : stage === 'analyzing' && clip.is_montage
+              ? 'Estoy escuchando tus tomas para ponerlas en orden y quitar las repetidas. Luego las junto en un solo vídeo y salen tus 10 vídeos.'
+              : 'Estamos montando 10 vídeos distintos con este clip. Cuando estén, aquí podrás revisarlos y darles el visto bueno para programarlos.'}
         </p>
       )}
+
+      {takeViews.length > 0 && <TakesEditor key={JSON.stringify(slots)} montageId={clip.id} takes={takeViews} locked={takesLocked} />}
 
       {scene && (
         <p className="muted" style={{ margin: 0, fontSize: 13 }}>

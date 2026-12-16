@@ -49,9 +49,9 @@ COPY --from=whisper /ggml-model.bin /models/ggml-model.bin
 WORKDIR /app
 # lib/*.ts se cargan tal cual (Node 22 quita los tipos); necesitan "type": "module".
 RUN echo '{"type":"module","private":true}' > /app/package.json
-COPY lib/transcript.ts lib/overlays.ts lib/cuts.ts lib/textlayout.ts ./lib/
+COPY lib/transcript.ts lib/overlays.ts lib/cuts.ts lib/textlayout.ts lib/takes.ts ./lib/
 COPY --from=deps /app/worker/node_modules ./worker/node_modules
-COPY worker/package.json worker/index.mjs worker/render.mjs worker/classify.mjs worker/subtitles.mjs worker/music.mjs worker/style.mjs worker/placement.mjs worker/faces.mjs worker/sfx.mjs ./worker/
+COPY worker/package.json worker/index.mjs worker/render.mjs worker/classify.mjs worker/subtitles.mjs worker/music.mjs worker/style.mjs worker/placement.mjs worker/faces.mjs worker/sfx.mjs worker/takes.mjs ./worker/
 COPY worker/models ./worker/models
 # Fuentes de la marca (OFL): Montserrat ExtraBold, Instrument Serif, Anton e
 # Inter ExtraBold (para la letra «limpia»). Inter SemiBold viene de fonts-inter.
