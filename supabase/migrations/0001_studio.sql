@@ -2,7 +2,7 @@
 -- NetworkCreator. Todo lleva el prefijo studio_ para no tocar nada de la app
 -- antigua (app_state, etc.). Cada usuario solo ve y cambia lo suyo (RLS).
 --
--- NO aplicar sin revisar: es la base de datos con clientes reales.
+-- Aplicada el 2026-12-16 en el proyecto de NetworkCreator (migración studio_0001).
 
 -- ---------------------------------------------------------------------------
 -- Perfil del creador en Studio (plan, cupo diario, gustos)
@@ -117,6 +117,7 @@ create policy "studio_profiles update own" on public.studio_profiles
 create or replace function public.studio_profiles_guard()
 returns trigger
 language plpgsql
+set search_path = public
 as $$
 begin
   if coalesce(auth.role(), '') <> 'service_role'

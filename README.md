@@ -22,7 +22,7 @@ con su cuenta de siempre. Todas las tablas nuevas llevan el prefijo `studio_`.
 
 - [x] Login con la cuenta de Network Creator
 - [x] Biblioteca: subir clips de fondo / hablando / mezclados, previsión de días
-- [x] Esquema de base de datos (sin aplicar todavía)
+- [x] Esquema de base de datos (aplicado en Supabase)
 - [x] Motor de render probado: quita el audio de los clips de fondo, frase, color, ritmo, música
 - [x] Frases + título + 5 hashtags con Claude
 - [ ] Clasificación automática de clips mezclados
@@ -31,7 +31,7 @@ con su cuenta de siempre. Todas las tablas nuevas llevan el prefijo `studio_`.
 
 ## Puesta en marcha
 
-1. Revisar y aplicar `supabase/migrations/0001_studio.sql` en Supabase.
+1. La migración `supabase/migrations/0001_studio.sql` ya está aplicada.
 2. Copiar `.env.example` a `.env.local` y rellenarlo.
 3. `npm install`, luego `npm run dev`.
 4. Worker (necesita `ffmpeg`): `npm run worker`.
