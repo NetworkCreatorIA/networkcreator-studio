@@ -78,11 +78,13 @@ export function buildRenderArgs({
   scenes = [], // escenas animadas ya pintadas (scenes.mjs → renderScenes): [{ pattern, start, end, y }]
   blurAt = [], // transición con desenfoque: segundos del vídeo final en que el encuadre pasa borroso
   endCard = null, // tarjeta final: { logo, alpha } (logo blanco sobre #0A0A0A, END_CARD_S)
+  muted = false, // fondo con audio en tendencia: mudo a propósito (pista de silencio, sin música ni efectos)
 }) {
   if (kind !== 'broll' && kind !== 'talking') throw new Error(`kind inválido: ${kind}`);
+  if (muted && (kind !== 'broll' || music)) throw new Error('solo un clip de fondo sin música puede salir mudo');
   if (!(color in COLOR_FILTERS)) throw new Error(`color inválido: ${color}`);
   if (!(pace in PACE_SPEED)) throw new Error(`ritmo inválido: ${pace}`);
-  if (kind === 'broll' && !music) throw new Error('un clip de fondo necesita música');
+  if (kind === 'broll' && !music && !muted) throw new Error('un clip de fondo necesita música');
   if (!(durationS > 0)) throw new Error('durationS es obligatorio');
   if (inputStartS && kind !== 'broll') throw new Error('el inicio desplazado es para clips de fondo');
 
@@ -216,9 +218,13 @@ export function buildRenderArgs({
   const musicChain = (fadeIn) =>
     `[1:a]atrim=0:${total},asetpts=PTS-STARTPTS,aformat=channel_layouts=stereo,` +
     `afade=t=in:d=${fadeIn},afade=t=out:st=${fadeOutSt}:d=${fadeOut.toFixed(3)}`;
-  const fx = sfx.filter((e) => e && e.file && e.at >= 0 && e.at < outDuration - 0.1);
+  const fx = muted ? [] : sfx.filter((e) => e && e.file && e.at >= 0 && e.at < outDuration - 0.1);
   const A = fx.length ? 'amain' : 'a';
-  if (kind === 'broll') {
+  if (muted) {
+    // Mudo a propósito: el audio en tendencia se añade en Instagram. La pista existe
+    // (AAC 48 kHz estéreo, misma duración) pero es silencio.
+    graph.push(`anullsrc=r=48000:cl=stereo,atrim=0:${total},asetpts=PTS-STARTPTS[${A}]`);
+  } else if (kind === 'broll') {
     // Solo la música: el audio del clip (input 0) no se mapea nunca.
     graph.push(`${musicChain(0.2)}[${A}]`);
   } else if (music) {
@@ -372,6 +378,7 @@ export async function renderVariant({
   sceneLook = {}, // { accent, font, theme }
   blurAt = [], // transiciones con desenfoque (s del vídeo final)
   endCard = null, // { logo, alpha }: tarjeta final con el logo
+  muted = false, // fondo con audio en tendencia: sale mudo (pista de silencio)
   report = null, // si se pasa, aquí queda lo que se pintó (report.scenes)
 }) {
   const { durationS, hasAudio } = await probe(input);
@@ -391,12 +398,16 @@ export async function renderVariant({
     const plan = typeof scenes === 'function' ? scenes(outDuration) : scenes ?? [];
     // Chromium pinta las tarjetas y se cierra antes de que arranque FFmpeg.
     const painted = plan.length ? await renderScenes(plan, { dir, ...sceneLook }) : [];
-    if (report) report.scenes = plan.map((sc) => ({ type: sc.type, start: sc.start, end: sc.end }));
+    if (report) {
+      report.scenes = plan.map((sc) => ({ type: sc.type, start: sc.start, end: sc.end }));
+      report.outS = +outDuration.toFixed(3);
+      report.blurAt = blurAt.filter((t) => t > 0.2 && t < outDuration - 0.2);
+    }
     const fx = typeof sfx === 'function' ? sfx(outDuration, plan) : sfx ?? [];
     const raw = path.join(dir, 'raw.mp4');
     await run('ffmpeg', buildRenderArgs({
       input, output: raw, kind, music, color, pace, durationS, subsFile, overlays, segments, musicStartS, musicGainDb,
-      zoom: z, inputStartS, band, maxOutS, sfx: fx, scenes: painted, blurAt, endCard,
+      zoom: z, inputStartS, band, maxOutS, sfx: fx, scenes: painted, blurAt, endCard, muted,
     }));
     await masterAudio(raw, output);
     return output;

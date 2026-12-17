@@ -1,7 +1,11 @@
 # Reglas del producto (no negociables)
 
-- Clip de fondo (`broll`): el audio original se elimina SIEMPRE. Solo suena la música.
+- Clip de fondo (`broll`): el audio original se elimina SIEMPRE. Solo suena la música
+  (o va mudo, con pista de silencio, si lleva audio en tendencia).
 - Clip hablando (`talking`): se mantiene la voz. Si hay música, baja y con ducking.
+- Audio en tendencia (`radar_tendencias`): nunca se descarga ni entra en el vídeo; el usuario lo
+  añade en Instagram. El reel que lo lleva sale SIN música de la librería. De los 10, 5 lo llevan
+  y 5 van con nuestra música (`params.audio_grupo` para compararlos).
 - Cada publicación lleva exactamente 5 hashtags (`lib/hashtags.ts`). No 3, no 30.
 - Música: solo de la librería con licencia. Nunca audio de otros creadores.
 - Frases: se copia el FORMATO en tendencia, nunca el texto literal de otro creador.

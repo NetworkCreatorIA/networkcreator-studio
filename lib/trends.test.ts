@@ -54,8 +54,10 @@ test('audios: se reparten entre los más fuertes y nunca se inventa uno', () => 
   ]);
   assert.deepEqual(audios.map((a) => a.nombre), ['Uno', 'Dos', 'Tres']);
   assert.equal(audios[1].url, null);
-  const plan = audiosForVariants(audios, 4);
-  assert.deepEqual(plan.map((a) => a?.nombre), ['Uno', 'Dos', 'Uno', 'Dos']);
+  const plan = audiosForVariants(audios, 10);
+  // 5 con audio en tendencia (los pares) y 5 con la música de la app.
+  assert.deepEqual(plan.map((a) => a?.nombre ?? null), ['Uno', null, 'Dos', null, 'Tres', null, 'Uno', null, 'Dos', null]);
+  assert.equal(audiosForVariants(audios.slice(0, 1), 10).filter(Boolean).length, 5);
   assert.deepEqual(audiosForVariants([], 3), [null, null, null]);
   assert.ok(isTrendAudio(audios[0]));
   assert.ok(!isTrendAudio({ nombre: '' }) && !isTrendAudio(null));

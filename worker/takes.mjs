@@ -75,12 +75,17 @@ const TRANSITIONS = [['cut', 0], ['cut', 0], ['cut', 0], ['fade', 0.3], ['smooth
  * otras mezclan de 2 a 4 tomas en distinto orden.
  * Devuelve { mode, segments: [{ id, start, len }], transitions: [[nombre, dur]] }.
  */
-export function planCutList({ takes, h = 0, targetS = 8 }) {
+export function planCutList({ takes, h = 0, targetS = 8, firstCutS = null }) {
   const usable = takes.filter((t) => t.durationS > 0.8);
   if (!usable.length) throw new Error('sin tomas que usar');
   const r = rng(h * 2246822519 + 3);
   const target = Math.max(4, Math.min(20, targetS));
-  if (usable.length === 1 || r() < 0.3) {
+  // Audio en tendencia: el cambio de escena fuerte (corte seco) cae donde va su golpe.
+  const drop = Number(firstCutS);
+  const dropOk = Number.isFinite(drop) && drop >= 1 && drop <= target - 1.2 &&
+    usable.filter((t) => t.durationS >= 1.2).length >= 2 && usable.some((t) => t.durationS >= drop);
+  const single = !dropOk && (usable.length === 1 || r() < 0.3);
+  if (single) {
     const t = usable[(h >>> 4) % usable.length];
     const len = Math.min(t.durationS, target + 1);
     const start = +((t.durationS - len) * r() * 0.6).toFixed(3);
@@ -93,12 +98,18 @@ export function planCutList({ takes, h = 0, targetS = 8 }) {
   }
   const k = Math.min(order.length, 2 + Math.floor(r() * 3));
   const per = Math.max(1.6, Math.min(4, target / k));
-  const segments = order.slice(0, k).map((t) => {
-    const len = Math.min(t.durationS, per);
+  if (dropOk) {
+    // La primera toma (una que llegue) dura justo hasta el golpe y entra la siguiente en seco.
+    const first = order.findIndex((t) => t.durationS >= drop);
+    order.unshift(...order.splice(first, 1));
+  }
+  const segments = order.slice(0, k).map((t, i) => {
+    const len = dropOk && i === 0 ? drop : Math.min(t.durationS, per);
     return { id: t.id, start: +((t.durationS - len) * r()).toFixed(3), len: +len.toFixed(3) };
   });
-  const transitions = segments.slice(1).map(() => TRANSITIONS[Math.floor(r() * TRANSITIONS.length) % TRANSITIONS.length]);
-  return { mode: 'mix', segments, transitions };
+  const transitions = segments.slice(1).map((_, i) =>
+    dropOk && i === 0 ? ['cut', 0] : TRANSITIONS[Math.floor(r() * TRANSITIONS.length) % TRANSITIONS.length]);
+  return { mode: 'mix', segments, transitions, ...(dropOk ? { dropCutS: +drop.toFixed(3) } : {}) };
 }
 
 /**

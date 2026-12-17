@@ -40,6 +40,7 @@ type Variant = {
     blurs?: number;
     end_card_done?: boolean;
     trend_audio?: unknown;
+    drop_scene?: { at: number; how: string } | null;
   } | null;
   status: string;
   output_path: string | null;
@@ -117,7 +118,7 @@ export default async function ProyectoPage({ params }: { params: { id: string } 
     const n = Array.isArray(p.illustrated) ? p.illustrated.length : 0;
     const anim = n ? `${n} ${n === 1 ? 'animación' : 'animaciones'} (${[...new Set(p.illustrated!.map((x) => SCENE_NAME[x.type] ?? x.type))].join(', ')})` : null;
     const fx = [typeof p.blurs === 'number' && p.blurs > 0 ? `${p.blurs} desenfoque${p.blurs === 1 ? '' : 's'}` : null, p.end_card_done ? 'tarjeta final' : null].filter(Boolean).join(', ') || null;
-    return [edit, anim, fx, f ? `letra ${FONT_SETS[f].label.toLowerCase()}` : null, p.color, p.music ?? 'sin música', p.subs ? `subs ${p.subs}` : p.pace].filter(Boolean).join(' · ');
+    return [edit, anim, fx, f ? `letra ${FONT_SETS[f].label.toLowerCase()}` : null, p.color, isTrendAudio(p.trend_audio) ? null : p.music ?? 'sin música', p.subs ? `subs ${p.subs}` : p.pace].filter(Boolean).join(' · ');
   };
 
   const toReview: ReviewVideo[] = variants
@@ -131,6 +132,8 @@ export default async function ProyectoPage({ params }: { params: { id: string } 
         keyword: p.keyword ?? null,
         look: look(v),
         trendAudio: isTrendAudio(p.trend_audio) ? p.trend_audio : null,
+        music: isTrendAudio(p.trend_audio) ? null : p.music ?? null,
+        sceneAtDrop: Boolean(p.drop_scene),
         layout: normalizeLayout(p.layout),
         // Elegida a mano, o la que escogió el worker mirando el clip.
         position: isPosition(p.position) ? p.position : isPosition(p.auto_position) ? p.auto_position : 'centro',

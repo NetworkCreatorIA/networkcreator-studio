@@ -65,6 +65,20 @@ test('planCutList: unas variantes con una toma (cada vez otra) y otras mezclando
   assert.equal(planCutList({ takes: [TAKES[0]], h: 3 }).mode, 'single');
 });
 
+test('planCutList: con audio en tendencia, el primer corte seco cae justo en el golpe', () => {
+  for (let h = 0; h < 30; h++) {
+    const p = planCutList({ takes: TAKES, h, targetS: 8, firstCutS: 3 });
+    assert.equal(p.mode, 'mix');
+    assert.equal(p.dropCutS, 3);
+    assert.equal(p.segments[0].len, 3);
+    assert.deepEqual(p.transitions[0], ['cut', 0]);
+    assert.ok(TAKES.find((t) => t.id === p.segments[0].id).durationS >= 3);
+  }
+  // Golpe imposible (más allá del vídeo) o una sola toma: como siempre, sin forzar.
+  assert.equal(planCutList({ takes: TAKES, h: 1, targetS: 8, firstCutS: 30 }).dropCutS, undefined);
+  assert.equal(planCutList({ takes: [TAKES[0]], h: 1, firstCutS: 3 }).mode, 'single');
+});
+
 test('sequenceArgs: cortes secos con concat y transiciones con xfade en su sitio', () => {
   const segs = [{ file: 'a', start: 0, len: 3 }, { file: 'b', start: 1, len: 3 }, { file: 'c', start: 0, len: 2 }];
   const { args, cuts, durationS } = sequenceArgs(segs, [['cut', 0], ['fade', 0.3]], 'o.mp4');

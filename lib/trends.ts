@@ -116,14 +116,20 @@ export function trendAudios(trends: readonly Trend[]): TrendAudio[] {
 }
 
 /**
- * Audio para cada uno de los n reels: se reparten los vigentes empezando por el
- * más fuerte, para que no lleven todos el mismo (Instagram los vería iguales).
+ * Audio en tendencia para la MITAD de los n reels (los pares: 0, 2, 4…), repartiendo
+ * los vigentes desde el más fuerte para que no lleven todos el mismo. La otra mitad
+ * sigue con la música de la app: así se comparan los dos grupos después.
+ * Los que llevan audio en tendencia salen SIN música de la librería.
  */
 export function audiosForVariants(audios: readonly TrendAudio[], n: number): (TrendAudio | null)[] {
   if (!audios.length) return Array.from({ length: n }, () => null);
-  const pool = audios.slice(0, Math.max(1, Math.min(audios.length, Math.ceil(n / 2))));
-  return Array.from({ length: n }, (_, i) => pool[i % pool.length]);
+  const half = Math.ceil(n / 2);
+  const pool = audios.slice(0, Math.max(1, Math.min(audios.length, Math.ceil(half / 2))));
+  return Array.from({ length: n }, (_, i) => (i % 2 === 0 ? pool[(i / 2) % pool.length] : null));
 }
+
+/** Grupo de la comparación audio en tendencia / música de la app (solo si hubo audio que recomendar). */
+export type AudioGroup = 'tendencia' | 'app';
 
 /** «0:12» */
 export const dropLabel = (s: number | null) =>

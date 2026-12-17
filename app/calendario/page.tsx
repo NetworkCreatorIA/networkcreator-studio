@@ -17,7 +17,7 @@ const STATUS: Record<string, string> = { scheduled: 'Programado', published: 'Pu
 
 type Row = {
   id: string;
-  params: { phrase?: string | null; trend_audio?: unknown } | null;
+  params: { phrase?: string | null; trend_audio?: unknown; music?: string | null; drop_scene?: unknown } | null;
   clip?: { kind: string } | { kind: string }[] | null;
   caption: string | null;
   hashtags: string[];
@@ -134,9 +134,12 @@ export default async function CalendarioPage({ searchParams }: { searchParams: {
                   <span style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0, flex: 1 }}>
                     {v.params?.phrase && <span style={{ fontWeight: 600, fontSize: 14 }}>{v.params.phrase}</span>}
                     <span className="muted" style={{ fontSize: 12, whiteSpace: 'pre-wrap' }}>{caption}</span>
-                    {isTrendAudio(v.params?.trend_audio) && (
-                      <TrendAudioHint audio={v.params.trend_audio} kind={kindOf(v)} />
-                    )}
+                    <TrendAudioHint
+                      audio={isTrendAudio(v.params?.trend_audio) ? v.params.trend_audio : null}
+                      kind={kindOf(v)}
+                      music={isTrendAudio(v.params?.trend_audio) ? null : v.params?.music ?? null}
+                      sceneAtDrop={Boolean(v.params?.drop_scene)}
+                    />
                     <span style={{ display: 'flex', gap: 10, fontSize: 12 }}>
                       <span className="muted">{STATUS[v.status] ?? v.status}</span>
                       {url && <a href={`${url}&download=`} style={{ color: '#b6a6ff' }}>Descargar</a>}

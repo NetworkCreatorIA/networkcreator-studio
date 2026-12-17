@@ -74,6 +74,20 @@ test('un clip de fondo sin música es un error', () => {
   assert.throws(() => buildRenderArgs({ input: 'a', output: 'b', kind: 'broll', durationS: 3 }), /música/);
 });
 
+test('fondo con audio en tendencia: sale mudo, con pista de audio y la duración del vídeo', async () => {
+  const out = f('broll-mudo.mp4');
+  const report = {};
+  await renderVariant({ input: f('clip.mp4'), output: out, kind: 'broll', muted: true, textAss: phraseAss('Qué lindo sería'), blurAt: [2], report,
+    sfx: [{ file: f('musica.m4a'), at: 1, len: 0.5, gainDb: 0 }] }); // ni los efectos suenan
+  const p = await probe(out);
+  assert.ok(p.hasAudio, 'falta la pista de audio');
+  assert.ok(Math.abs(p.durationS - 4) < 0.2, `duración ${p.durationS}`);
+  assert.ok((await maxVolume(out)) <= -90, 'se oye algo');
+  assert.deepEqual(report.blurAt, [2]);
+  assert.throws(() => buildRenderArgs({ input: 'a', output: 'b', kind: 'talking', durationS: 3, muted: true }), /mudo/);
+  assert.throws(() => buildRenderArgs({ input: 'a', output: 'b', kind: 'broll', music: 'm', durationS: 3, muted: true }), /mudo/);
+});
+
 test('el audio del clip de fondo nunca se mapea', () => {
   const args = buildRenderArgs({ input: 'a.mp4', output: 'b.mp4', kind: 'broll', music: 'm.mp3', durationS: 5 });
   const graph = args[args.indexOf('-filter_complex') + 1];

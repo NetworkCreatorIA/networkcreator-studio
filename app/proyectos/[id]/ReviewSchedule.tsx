@@ -8,7 +8,7 @@ import TrendAudioHint from '@/app/TrendAudioHint';
 import type { TrendAudio } from '@/lib/trends';
 import { addDays, intervalSlots, localDate, suggestStart, DEFAULT_TZ, INTERVALS, RECOMMENDED_EVERY, RECOMMENDED_START } from '@/lib/schedule';
 
-export type ReviewVideo = EditableVideo & { url: string | null; look: string; trendAudio: TrendAudio | null };
+export type ReviewVideo = EditableVideo & { url: string | null; look: string; trendAudio: TrendAudio | null; music: string | null; sceneAtDrop: boolean };
 
 const EVERY_LABEL: Record<number, string> = { 30: '30 min', 60: '1 hora', 90: '1 h 30', 120: '2 horas' };
 const hhmm = (d: Date) =>
@@ -102,7 +102,7 @@ export default function ReviewSchedule({
                 </div>
                 <span style={{ fontSize: 13, fontWeight: 600, lineHeight: 1.3 }}>{v.phrase ?? 'Vídeo hablando'}</span>
                 <span className="muted" style={{ fontSize: 11, fontFamily: 'Space Mono, monospace' }}>{v.look}</span>
-                {v.trendAudio && <TrendAudioHint audio={v.trendAudio} kind={kind} compact />}
+                <TrendAudioHint audio={v.trendAudio} kind={kind} music={v.music} sceneAtDrop={v.sceneAtDrop} compact />
                 <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                   <button type="button" className="chip" aria-pressed={on} onClick={() => toggle(v.id)}
                     style={{ minHeight: 32, fontSize: 12, padding: '0 10px',

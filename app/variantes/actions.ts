@@ -193,20 +193,25 @@ async function createVariants(supabase: Supa, userId: string, input: GenerateInp
     // "Mi estilo" (colores que eligió al editar): manda sobre el reparto automático.
     const mine = parseStyle(profile.style);
     // Audio en tendencia que el usuario añade EN INSTAGRAM al publicar (nunca se descarga ni va en el vídeo).
+    // La mitad lo lleva y sale SIN música de la librería (si no, al añadirlo sonarían dos);
+    // la otra mitad sigue con nuestra música. audio_grupo los marca para compararlos después.
     const audios = audiosForVariants(trendAudios(trends), plan.length);
+    const compare = audios.some(Boolean);
     const rows = plan.map((v, i) => {
+      const trend = audios[i];
       const phrase = ai.phrases[v.phraseIndex % ai.phrases.length];
       return {
         user_id: userId,
         clip_id: clip.id,
         params: {
-          color: v.color, music: v.music, pace: v.pace, subs: v.subs,
+          color: v.color, music: trend ? null : v.music, pace: v.pace, subs: v.subs,
           ...(ai.scene ? { scene: ai.scene } : {}), // lo que la IA vio en el clip
           ...(ai.illustrations.length ? { illustrations: ai.illustrations } : {}), // qué ilustrar con tarjetas animadas (hablando)
           phrase: phrase?.text ?? null, format: phrase?.format ?? null, keyword: phrase?.keyword ?? null,
           ...v.look, // acento, maquetación, movimiento y arranque; la posición la elige el worker mirando el clip
           ...mine, // letra y colores del usuario, si los eligió
-          ...(audios[i] ? { trend_audio: audios[i] } : {}),
+          ...(trend ? { trend_audio: trend } : {}),
+          ...(compare ? { audio_grupo: trend ? 'tendencia' : 'app' } : {}),
         },
         caption: ai.title,
         hashtags: ai.hashtags, // siempre 5

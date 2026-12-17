@@ -54,7 +54,7 @@ async function facesOf(key, file, durationS, id) {
 }
 
 /** Montaje de una variante a partir de las tomas de fondo de un proyecto. */
-async function brollSequence(clip, h, targetS, dir) {
+async function brollSequence(clip, h, targetS, dir, firstCutS = null) {
   const ids = (Array.isArray(clip.takes_order) ? clip.takes_order : []).filter((s) => s && !s.skip).map((s) => s.id);
   const { data: takes, error } = await supabase
     .from('studio_clips')
@@ -64,7 +64,7 @@ async function brollSequence(clip, h, targetS, dir) {
   if (error) throw error;
   const ok = (takes ?? []).filter((t) => t.status === 'ready' && Number(t.duration_s) > 0);
   if (!ok.length) throw new Error('El proyecto no tiene tomas que usar');
-  const plan = planCutList({ takes: ok.map((t) => ({ id: t.id, durationS: Number(t.duration_s) })), h, targetS });
+  const plan = planCutList({ takes: ok.map((t) => ({ id: t.id, durationS: Number(t.duration_s) })), h, targetS, firstCutS });
   const files = new Map();
   for (const sg of plan.segments) {
     if (files.has(sg.id)) continue;
@@ -93,6 +93,11 @@ async function renderJob({ variant_id }) {
   const dir = await mkdtemp(path.join(tmpdir(), 'studio-job-'));
   try {
     const p = variant.params ?? {};
+    // Audio en tendencia (se añade en Instagram): el vídeo sale SIN música de la librería
+    // y, si es de fondo, mudo. Su golpe va en el segundo drop_s del vídeo: ahí, cambio de escena.
+    const trend = p.trend_audio && typeof p.trend_audio === 'object' && p.trend_audio.nombre ? p.trend_audio : null;
+    const dropS = trend && Number(trend.drop_s) > 0 ? Number(trend.drop_s) : null;
+    const muted = Boolean(trend) && clip.kind === 'broll';
     // Clips de fondo mezclados: cada variante es un montaje distinto de las tomas
     // (una sola toma, o varias en otro orden con cortes y alguna transición).
     let input;
@@ -100,7 +105,9 @@ async function renderJob({ variant_id }) {
     let mixed = null;
     if (clip.is_montage && clip.kind === 'broll') {
       const target = p.phrase ? Math.max(5, readingSeconds(p.phrase) * 0.9) : 8;
-      mixed = await brollSequence(clip, hashOf(variant.id) >>> 3, target, dir);
+      // El montaje va a la velocidad del ritmo elegido: el golpe del vídeo final está en dropS × velocidad.
+      const speed = PACE_SPEED[p.pace] ?? 1;
+      mixed = await brollSequence(clip, hashOf(variant.id) >>> 3, target, dir, dropS ? dropS * speed : null);
       input = mixed.output;
       cuts = mixed.cuts;
     } else {
@@ -110,7 +117,7 @@ async function renderJob({ variant_id }) {
       await writeFile(input, Buffer.from(await dl.data.arrayBuffer()));
     }
 
-    const music = clip.kind === 'broll' || p.music ? await pickMusic(p.music || 'energetica') : null;
+    const music = trend ? null : clip.kind === 'broll' || p.music ? await pickMusic(p.music || 'energetica') : null;
     const output = path.join(dir, 'out.mp4');
 
     // Vídeos hablando: se transcribe una vez por clip y se guarda. Con las
@@ -188,6 +195,9 @@ async function renderJob({ variant_id }) {
       }
     }
 
+    // Golpe del audio en tendencia sin montaje con cortes: el cambio de escena es un desenfoque en ese segundo.
+    if (dropS && !mixed?.dropCutS) blurAt = [...blurAt.filter((t) => Math.abs(t - dropS) > 0.6), dropS].sort((a, b) => a - b);
+
     // Fotos / logo que el usuario puso en este clip.
     const overlays = [];
     const wanted = Array.isArray(clip.overlays) ? clip.overlays : [];
@@ -253,7 +263,7 @@ async function renderJob({ variant_id }) {
     let refLufs = NaN;
     if (clip.kind === 'broll' && music) refLufs = await trackLoudness(music);
     if (clip.kind === 'talking') refLufs = voiceLufs ?? Number((await measureLoudness(input).catch(() => null))?.input_i);
-    const sfx = (outS, shown = []) => sfxFiles(
+    const sfx = muted ? null : (outS, shown = []) => sfxFiles(
       planSfx({ kind: clip.kind, layout: textLayout, text: p.phrase || '', spoken, jumps: mixed ? cuts : zoomJumps, durationS: outS, h, scenes: shown }),
       { ref: clip.kind === 'talking' ? 'voz' : 'musica', refLufs, h }
     );
@@ -261,8 +271,12 @@ async function renderJob({ variant_id }) {
     const report = {};
     await renderVariant({
       input, output, kind: clip.kind, music, color: p.color, pace: p.pace, textAss, overlays, segments, musicStartS, musicGainDb,
-      zoom, startFrac: mixed ? 0 : look.startFrac, band, maxOutS, sfx, scenes, sceneLook, report, blurAt, endCard,
+      zoom, startFrac: mixed ? 0 : look.startFrac, band, maxOutS, sfx, scenes, sceneLook, report, blurAt, endCard, muted,
     });
+    // ¿Cayó el cambio de escena en el golpe? (si el vídeo es más corto que drop_s, no)
+    const dropDone = dropS && report.outS > dropS + 0.2
+      ? (mixed?.dropCutS ? 'corte' : report.blurAt?.some((t) => Math.abs(t - dropS) < 0.05) ? 'desenfoque' : null)
+      : null;
 
     const outPath = `${variant.user_id}/out/${variant.id}.mp4`;
     const up = await supabase.storage
@@ -277,6 +291,8 @@ async function renderJob({ variant_id }) {
       ...(report.scenes?.length ? { illustrated: report.scenes } : {}),
       ...(endCard ? { end_card_done: true } : {}),
       ...(blurAt.length ? { blurs: blurAt.length } : {}),
+      ...(dropDone ? { drop_scene: { at: dropS, how: dropDone } } : {}),
+      ...(trend ? { trend_mix: muted ? 'mudo' : 'voz' } : {}),
       ...(mixed ? { edit: { mode: mixed.mode, takes: mixed.segments.length, transitions: mixed.transitions.filter((t) => t[0] !== 'cut').map((t) => t[0]) } } : {}),
     };
     const done = { status: 'ready', output_path: outPath, ...(Object.keys(extra).length ? { params: { ...p, ...extra } } : {}) };
