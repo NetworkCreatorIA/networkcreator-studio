@@ -4,6 +4,7 @@ import { normalizeHashtags, HASHTAG_COUNT } from '@/lib/hashtags';
 import { profileForPrompt, type ContentProfile } from '@/lib/profile';
 import { COLORS, type Color } from '@/lib/variants';
 import { structuredCall } from './client';
+import { cleanIdea, type SceneIdea } from '@/lib/scenes';
 
 // Para un clip: frases nuevas en formatos que están en tendencia + título +
 // exactamente 5 hashtags, todo sobre la temática del creador. Copiamos el
@@ -34,6 +35,14 @@ const Output = z.object({
   // Clip de fondo con fotogramas: qué se ve y qué gradación le va.
   scene: z.string(),
   grades: z.array(z.string()),
+  // Vídeo hablando: momentos que se ilustran con una tarjeta animada (lib/scenes.ts).
+  // Todos los campos van siempre; los que no tocan, vacíos ("" / 0 / []).
+  illustrations: z.array(z.object({
+    type: z.string(), said: z.string(), label: z.string(), items: z.array(z.string()),
+    from: z.number(), to: z.number(), prefix: z.string(), suffix: z.string(), value: z.string(),
+    left: z.string(), right: z.string(), leftLabel: z.string(), rightLabel: z.string(),
+    text: z.string(), title: z.string(), app: z.string(), days: z.number(),
+  })),
 });
 export type PhrasesResult = {
   phrases: { format: string; text: string; keyword: string }[];
@@ -43,6 +52,8 @@ export type PhrasesResult = {
   scene: string;
   /** Gradaciones que encajan con el clip (vacío: cualquiera). */
   grades: Color[];
+  /** Vídeo hablando: qué ilustrar y en qué palabras (el worker elige unas u otras por variante). */
+  illustrations: SceneIdea[];
 };
 
 const SYSTEM = `Eres guionista de Reels virales en español para Network Creator Studio.
@@ -81,6 +92,21 @@ Clip de fondo — EL CLIP MANDA (cuando te paso fotogramas del clip):
 - grades: 1 o 2 gradaciones de color que le vayan al clip, de esta lista: original, oscuro, claro, opaco, calido, bn
   (bn para gimnasio o noche, calido para viajes y atardeceres, original si ya se ve bien).
 Sin fotogramas (o en vídeos hablando): las frases van sobre la temática del creador, scene = "" y grades = [].
+Vídeo hablando con transcripción — ILUSTRAR LO QUE SE DICE (illustrations; en clips de fondo, []):
+- Busca de 3 a 8 momentos en que nombra algo CONCRETO (una cifra, unos días, unos años, una lista, un antes y después,
+  un pago o un mensaje, un porcentaje, una frase que merece quedarse) y para cada uno elige una tarjeta animada:
+  semana (habla de cada día / todos los días / una semana: L M X J V S D se marcan con ✓; days = cuántos, 0 = los 7),
+  fechas (varios años o fechas: items = ["2024","2025","2026"]),
+  contador (una cantidad que sube: from, to, prefix/suffix como " €", " seguidores"),
+  cifra (un número o dato corto en grande: value, máx. 10 caracteres, p. ej. "15 DÍAS"),
+  lista (2–4 cosas que enumera: items cortos, máx. 26 caracteres),
+  versus (antes/después o A vs B: left, right, leftLabel, rightLabel; máx. 22 caracteres cada uno),
+  cita (la frase central, tal cual o resumida: text, máx. 90 caracteres),
+  aviso (una notificación del móvil: app, title, text — p. ej. un pago o un mensaje del que habla),
+  progreso (un porcentaje: to entre 1 y 100).
+- said: de 2 a 5 palabras SEGUIDAS copiadas EXACTAMENTE de la transcripción, las del momento en que entra la tarjeta.
+- label: contexto corto opcional (máx. 34 caracteres), "" si sobra. Los campos que no tocan, vacíos ("", 0, []).
+- Solo lo que dice: nunca cifras, nombres ni datos que no salgan en la transcripción.
 - Nada de promesas falsas, datos inventados ni consejos médicos o financieros concretos.
 - Título: una línea que invite a guardar o comentar, sin hashtags.
 - Hashtags: da al menos ${HASHTAG_COUNT + 3}, del más específico de su temática al más general, sin repetir.
@@ -121,6 +147,8 @@ export async function generatePhrases(input: {
   frames?: string[];
   /** Duración del clip en segundos. */
   durationS?: number | null;
+  /** Vídeo hablando: lo que dice de verdad (para ilustrarlo en el momento justo). */
+  transcript?: string;
 }): Promise<PhrasesResult> {
   const frames = input.talking ? [] : (input.frames ?? []).slice(0, 3);
   const user = [
@@ -131,6 +159,7 @@ export async function generatePhrases(input: {
     frames.length ? `Te paso ${frames.length} fotogramas del clip (principio, mitad y final): el clip manda.` : null,
     input.durationS ? `Duración del clip: ${Math.round(input.durationS)} s.` : null,
     input.script ? `Lo que dice en el vídeo (guion):\n${input.script}` : null,
+    input.talking && input.transcript && input.transcript !== input.script ? `Transcripción (de aquí salen los said de illustrations):\n${input.transcript}` : null,
     `Formatos a usar: ${input.formats.join(' | ')}`,
     `Número de frases: ${input.count} (repártelas entre los formatos).`,
   ]
@@ -149,5 +178,8 @@ export async function generatePhrases(input: {
     hashtags,
     scene: frames.length ? parsed.scene.trim().slice(0, 200) : '',
     grades: frames.length ? [...new Set(parsed.grades)].filter((g): g is Color => (COLORS as readonly string[]).includes(g)).slice(0, 2) : [],
+    illustrations: input.talking && (input.transcript || input.script)
+      ? (parsed.illustrations ?? []).map((i) => cleanIdea(i)).filter((i): i is SceneIdea => Boolean(i)).slice(0, 8)
+      : [],
   };
 }

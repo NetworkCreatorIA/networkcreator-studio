@@ -17,6 +17,8 @@ import { brollAss, talkingAss, talkingHookLayout, zoomExpr, zoomWindows, lookFor
 import { clipZones, choosePosition, stillFrames } from './placement.mjs';
 import { clipFaces } from './faces.mjs';
 import { planSfx, sfxFiles } from './sfx.mjs';
+import { sceneTheme } from './scenes.mjs';
+import { planScenes, cleanIdea } from '../lib/scenes.ts';
 import { createMusicPicker, musicStartFor } from './music.mjs';
 import { planCuts, remapWords, mapTime, totalLength } from '../lib/cuts.ts';
 import { trimWindow, mergeWords } from '../lib/takes.ts';
@@ -117,6 +119,8 @@ async function renderJob({ variant_id }) {
     let zoomJumps = [];
     let spoken = [];
     let segments = null;
+    let scenes = null; // (duración final) → escenas animadas (lib/scenes.ts)
+    let sceneLook = {};
     const { durationS } = await probe(input);
     let autoPosition = null;
     // Frase sobre clip: el vídeo dura algo menos de lo que se tarda en leer el
@@ -167,6 +171,15 @@ async function renderJob({ variant_id }) {
       zoom = zoomExpr({ kind: 'talking', chunks });
       zoomJumps = zoomWindows(chunks).map(([a]) => a);
       spoken = chunks.flatMap((c) => c.words ?? []);
+      // Ilustrar lo que se dice: tarjetas animadas bajo el pecho cuando nombra algo concreto.
+      // Con la franja del formato B los subtítulos bajan a esa zona: ahí no caben.
+      const bandHook = Boolean(p.phrase) && effectiveLayout(p.phrase, talkingHookLayout(look.layout)) === 'franja';
+      if (p.illustrate !== false && !bandHook && spoken.length) {
+        const ideas = (Array.isArray(p.illustrations) ? p.illustrations : []).map(cleanIdea).filter(Boolean);
+        const hs = hashOf(variant.id) >>> 11;
+        scenes = (outS) => planScenes({ words: spoken, ideas, durationS: outS, h: hs });
+        sceneLook = { accent: look.accent, font: look.font, theme: sceneTheme(hs) };
+      }
     }
 
     // Fotos / logo que el usuario puso en este clip.
@@ -213,14 +226,15 @@ async function renderJob({ variant_id }) {
     let refLufs = NaN;
     if (clip.kind === 'broll' && music) refLufs = await trackLoudness(music);
     if (clip.kind === 'talking') refLufs = voiceLufs ?? Number((await measureLoudness(input).catch(() => null))?.input_i);
-    const sfx = (outS) => sfxFiles(
-      planSfx({ kind: clip.kind, layout: textLayout, text: p.phrase || '', spoken, jumps: mixed ? cuts : zoomJumps, durationS: outS, h }),
+    const sfx = (outS, shown = []) => sfxFiles(
+      planSfx({ kind: clip.kind, layout: textLayout, text: p.phrase || '', spoken, jumps: mixed ? cuts : zoomJumps, durationS: outS, h, scenes: shown }),
       { ref: clip.kind === 'talking' ? 'voz' : 'musica', refLufs, h }
     );
 
+    const report = {};
     await renderVariant({
       input, output, kind: clip.kind, music, color: p.color, pace: p.pace, textAss, overlays, segments, musicStartS, musicGainDb,
-      zoom, startFrac: mixed ? 0 : look.startFrac, band, maxOutS, sfx,
+      zoom, startFrac: mixed ? 0 : look.startFrac, band, maxOutS, sfx, scenes, sceneLook, report,
     });
 
     const outPath = `${variant.user_id}/out/${variant.id}.mp4`;
@@ -233,6 +247,7 @@ async function renderJob({ variant_id }) {
     const extra = {
       ...(autoPosition ? { auto_position: autoPosition } : {}),
       ...(look.autoFont ? { auto_font: look.font } : {}),
+      ...(report.scenes?.length ? { illustrated: report.scenes } : {}),
       ...(mixed ? { edit: { mode: mixed.mode, takes: mixed.segments.length, transitions: mixed.transitions.filter((t) => t[0] !== 'cut').map((t) => t[0]) } } : {}),
     };
     const done = { status: 'ready', output_path: outPath, ...(Object.keys(extra).length ? { params: { ...p, ...extra } } : {}) };

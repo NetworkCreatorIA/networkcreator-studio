@@ -50,9 +50,14 @@ COPY --from=whisper /ggml-model.bin /models/ggml-model.bin
 WORKDIR /app
 # lib/*.ts se cargan tal cual (Node 22 quita los tipos); necesitan "type": "module".
 RUN echo '{"type":"module","private":true}' > /app/package.json
-COPY lib/transcript.ts lib/overlays.ts lib/cuts.ts lib/textlayout.ts lib/takes.ts lib/fonts.ts ./lib/
+COPY lib/transcript.ts lib/overlays.ts lib/cuts.ts lib/textlayout.ts lib/takes.ts lib/fonts.ts lib/scenes.ts ./lib/
 COPY --from=deps /app/worker/node_modules ./worker/node_modules
-COPY worker/package.json worker/index.mjs worker/render.mjs worker/classify.mjs worker/subtitles.mjs worker/music.mjs worker/style.mjs worker/placement.mjs worker/faces.mjs worker/sfx.mjs worker/takes.mjs ./worker/
+# Escenas animadas (worker/scenes.mjs): Chromium ligero de Playwright (headless shell)
+# y sus librerías. Pinta las tarjetas y se cierra antes de que monte FFmpeg.
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+RUN node worker/node_modules/playwright-core/cli.js install --with-deps --only-shell chromium \
+ && chmod -R a+rX /ms-playwright && rm -rf /var/lib/apt/lists/*
+COPY worker/package.json worker/index.mjs worker/render.mjs worker/classify.mjs worker/subtitles.mjs worker/music.mjs worker/style.mjs worker/placement.mjs worker/faces.mjs worker/sfx.mjs worker/takes.mjs worker/scenes.mjs ./worker/
 COPY worker/models ./worker/models
 # Fuentes de la marca (OFL, lib/fonts.ts): el top 25 de Mi estilo/top-25-tipografias
 # (Montserrat, TikTok Sans, Poppins, Anton, Instrument Serif, Playfair y las
@@ -71,7 +76,7 @@ ENV NODE_ENV=production \
     STUDIO_PIXABAY_DIR=/pixabay
 
 # Comprobación al construir: carga los módulos y las herramientas responden.
-RUN node -e "await import('/app/worker/style.mjs'); await import('/app/worker/classify.mjs'); await import('/app/worker/faces.mjs'); const { LIBRARY } = await import('/app/worker/sfx.mjs'); const fs = await import('node:fs'); for (const f of Object.values(LIBRARY).flat()) fs.statSync(f.file); if (Object.keys(LIBRARY).length < 15) throw new Error('faltan sonidos')" \
+RUN node -e "const fs0 = await import('node:fs'); await import('/app/worker/style.mjs'); await import('/app/worker/classify.mjs'); await import('/app/worker/faces.mjs'); const { renderScenes } = await import('/app/worker/scenes.mjs'); const sc = await renderScenes([{ type: 'cifra', start: 0, end: 0.2, props: { value: '15 DÍAS' } }], { dir: '/tmp/scn', accent: '#FCEB0D', font: 'gruesa' }); fs0.statSync('/tmp/scn/scene0/0000.png'); const { LIBRARY } = await import('/app/worker/sfx.mjs'); const fs = await import('node:fs'); for (const f of Object.values(LIBRARY).flat()) fs.statSync(f.file); if (Object.keys(LIBRARY).length < 15) throw new Error('faltan sonidos')" \
  && fc-match --format='%{family[0]} %{weight}' 'Montserrat:weight=205' | grep -q '^Montserrat 205' \
  && fc-match --format='%{family[0]}' 'Instrument Serif' | grep -q '^Instrument Serif' \
  && fc-match --format='%{family[0]}' 'Anton' | grep -q '^Anton' \
@@ -108,7 +113,8 @@ RUN node -e "await import('/app/worker/style.mjs'); await import('/app/worker/cl
  && fc-match --format='%{family[0]} %{weight}' 'Inter:weight=205' | grep -q '^Inter 205' \
  && fc-match --format='%{family[0]} %{slant}' 'Inter:italic' | grep -q '^Inter 100' \
  && ffmpeg -hide_banner -filters | grep -q ' ass ' \
- && whisper-cli --help > /dev/null 2>&1
+ && whisper-cli --help > /dev/null 2>&1 \
+ && rm -rf /tmp/scn
 
 USER node
 ENTRYPOINT ["/usr/bin/tini", "--"]

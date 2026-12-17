@@ -18,6 +18,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SIZE_RATIO } from '../lib/overlays.ts';
 import { totalLength } from '../lib/cuts.ts';
+import { renderScenes } from './scenes.mjs';
 
 // Cadena de voz para los vídeos hablando.
 export const VOICE_CHAIN = 'highpass=f=80,afftdn=nf=-30:nr=8,acompressor=threshold=-20dB:ratio=2.5:attack=8:release=140:makeup=2';
@@ -70,6 +71,7 @@ export function buildRenderArgs({
   band = 0, // formato B: el vídeo baja tantos px y arriba queda una franja negra para el título
   maxOutS = 0, // fondo: como mucho estos segundos (que leer la frase dure más que el clip y se vea en bucle)
   sfx = [], // efectos (sfx.mjs → sfxFiles): [{ file, at, len, rate, gainDb }] en segundos del vídeo final
+  scenes = [], // escenas animadas ya pintadas (scenes.mjs → renderScenes): [{ pattern, start, end, y }]
 }) {
   if (kind !== 'broll' && kind !== 'talking') throw new Error(`kind inválido: ${kind}`);
   if (!(color in COLOR_FILTERS)) throw new Error(`color inválido: ${color}`);
@@ -147,7 +149,6 @@ export function buildRenderArgs({
     srcA = 'cuta';
   }
   graph.push(`[${srcV}]${v.join(',')}[base]`);
-  const firstImg = music ? 2 : 1;
   overlays.forEach((o, i) => {
     if (!(o.size in SIZE_RATIO)) throw new Error(`tamaño inválido: ${o.size}`);
     const start = +(o.start_s / speed).toFixed(3);
@@ -156,8 +157,9 @@ export function buildRenderArgs({
     const fade = Math.min(0.25, (end - start) / 4).toFixed(3);
     const w = Math.round(OUT_W * SIZE_RATIO[o.size] / 2) * 2;
     args.push('-loop', '1', '-framerate', '30', '-t', String(outDuration), '-i', o.file);
+    const idx = args.filter((x) => x === '-i').length - 1;
     graph.push(
-      `[${firstImg + i}:v]scale=${w}:-2,format=rgba,` +
+      `[${idx}:v]scale=${w}:-2,format=rgba,` +
         `fade=t=in:st=${start}:d=${fade}:alpha=1,fade=t=out:st=${(end - +fade).toFixed(3)}:d=${fade}:alpha=1[img${i}]`
     );
     const pos =
@@ -166,6 +168,17 @@ export function buildRenderArgs({
       : 'x=(W-w)/2:y=(H-h)/2';
     graph.push(`[${last}][img${i}]overlay=${pos}:enable='between(t,${start},${end})'[o${i}]`);
     last = `o${i}`;
+  });
+  // Escenas animadas (tarjetas con transparencia): cada una entra en su segundo.
+  scenes.forEach((sc, i) => {
+    const start = +(+sc.start).toFixed(3);
+    const end = +Math.min(+sc.end, outDuration).toFixed(3);
+    if (!(end > start) || !sc.pattern) return;
+    args.push('-framerate', '30', '-i', sc.pattern);
+    const idx = args.filter((x) => x === '-i').length - 1;
+    graph.push(`[${idx}:v]format=rgba,setpts=PTS-STARTPTS+${start}/TB[scn${i}]`);
+    graph.push(`[${last}][scn${i}]overlay=x=0:y=${Math.round(+sc.y || 0)}:eof_action=pass:enable='between(t,${start},${end})'[sc${i}]`);
+    last = `sc${i}`;
   });
   graph.push(`[${last}]${top.join(',')}[v]`);
 
@@ -311,6 +324,9 @@ export function startOffset(durationS, frac = 0) {
 export async function renderVariant({
   input, output, kind, music, color, pace, textAss = null, overlays = [], segments = null, musicStartS = 0,
   musicGainDb = -12, zoom = null, startFrac = 0, band = 0, maxOutS = 0, sfx = null,
+  scenes = null, // (duración final) → escenas (lib/scenes.ts) a pintar con sceneLook
+  sceneLook = {}, // { accent, font, theme }
+  report = null, // si se pasa, aquí queda lo que se pintó (report.scenes)
 }) {
   const { durationS, hasAudio } = await probe(input);
   if (kind === 'talking' && !hasAudio) throw new Error('el vídeo hablando no tiene audio');
@@ -326,11 +342,15 @@ export async function renderVariant({
       await writeFile(subsFile, textAss(outDuration), 'utf8');
     }
     const z = typeof zoom === 'function' ? zoom(outDuration) : zoom;
-    const fx = typeof sfx === 'function' ? sfx(outDuration) : sfx ?? [];
+    const plan = typeof scenes === 'function' ? scenes(outDuration) : scenes ?? [];
+    // Chromium pinta las tarjetas y se cierra antes de que arranque FFmpeg.
+    const painted = plan.length ? await renderScenes(plan, { dir, ...sceneLook }) : [];
+    if (report) report.scenes = plan.map((sc) => ({ type: sc.type, start: sc.start, end: sc.end }));
+    const fx = typeof sfx === 'function' ? sfx(outDuration, plan) : sfx ?? [];
     const raw = path.join(dir, 'raw.mp4');
     await run('ffmpeg', buildRenderArgs({
       input, output: raw, kind, music, color, pace, durationS, subsFile, overlays, segments, musicStartS, musicGainDb,
-      zoom: z, inputStartS, band, maxOutS, sfx: fx,
+      zoom: z, inputStartS, band, maxOutS, sfx: fx, scenes: painted,
     }));
     await masterAudio(raw, output);
     return output;

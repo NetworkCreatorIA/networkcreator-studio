@@ -129,7 +129,13 @@ const MOTION = ['whoosh', 'whoosh-suave', 'deslizar'];
  *   library: categorías disponibles (para no pedir lo que no hay)
  * Devuelve [{ cat, at, len?, why }] ordenado por tiempo.
  */
-export function planSfx({ kind, layout = null, text = '', spoken = [], jumps = [], durationS, h = 0, library = LIBRARY }) {
+/** Sonido con que entra cada escena animada (lib/scenes.ts). */
+export const SCENE_SFX = {
+  semana: 'tic', lista: 'clic', fechas: 'pop', cifra: 'golpe', versus: 'deslizar', cita: 'whoosh-suave',
+  aviso: 'notificacion', progreso: 'riser', contador: 'tic',
+};
+
+export function planSfx({ kind, layout = null, text = '', spoken = [], jumps = [], durationS, h = 0, scenes = [], library = LIBRARY }) {
   const r = rng(h * 2654435761);
   const has = (c) => (library[c]?.length ?? 0) > 0;
   const textWords = String(text).split(/\s+/).filter(Boolean);
@@ -164,6 +170,13 @@ export function planSfx({ kind, layout = null, text = '', spoken = [], jumps = [
       seen.add(cat);
       ev.push({ cat, at: Math.max(0, w.start - 0.02), pri: 2, why: `dice «${w.text}»` });
     });
+  }
+
+  // 2b) Las escenas animadas: cada una entra con su sonido (lo que se ve manda).
+  for (const sc of scenes) {
+    const money = sc.type === 'contador' && /€|\$/.test(`${sc.props?.prefix ?? ''}${sc.props?.suffix ?? ''}`);
+    const cat = money ? 'dinero' : SCENE_SFX[sc.type];
+    if (cat && has(cat)) ev.push({ cat, at: +(sc.start + 0.05).toFixed(3), pri: 3, why: `escena ${sc.type}` });
   }
 
   // 3) Saltos de zoom: whoosh, whoosh suave o deslizar, alternando; la mitad en silencio.

@@ -177,6 +177,7 @@ async function createVariants(supabase: Supa, userId: string, input: GenerateInp
       formats: formats.length ? formats : [...TREND_FORMATS],
       count: VARIANTS_PER_CLIP, // un gancho distinto por vídeo (fondo y hablando)
       talking: kind === 'talking',
+      transcript: said || undefined,
     });
 
     // Gradación: la que le va al clip según la IA, salvo que el usuario eligiera colores.
@@ -194,6 +195,7 @@ async function createVariants(supabase: Supa, userId: string, input: GenerateInp
         params: {
           color: v.color, music: v.music, pace: v.pace, subs: v.subs,
           ...(ai.scene ? { scene: ai.scene } : {}), // lo que la IA vio en el clip
+          ...(ai.illustrations.length ? { illustrations: ai.illustrations } : {}), // qué ilustrar con tarjetas animadas (hablando)
           phrase: phrase?.text ?? null, format: phrase?.format ?? null, keyword: phrase?.keyword ?? null,
           ...v.look, // acento, maquetación, movimiento y arranque; la posición la elige el worker mirando el clip
           ...mine, // letra y colores del usuario, si los eligió

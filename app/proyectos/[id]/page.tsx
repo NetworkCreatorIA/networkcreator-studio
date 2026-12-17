@@ -24,12 +24,18 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 const SUB_ACCENT: Record<string, AccentKey> = { amarillo: 'amarillo', marca: 'dorado', clasico: 'arena' };
 
+const SCENE_NAME: Record<string, string> = {
+  semana: 'semana', fechas: 'fechas', contador: 'contador', cifra: 'cifra', lista: 'lista',
+  versus: 'antes/después', cita: 'cita', aviso: 'notificación', progreso: 'progreso',
+};
+
 type Variant = {
   id: string;
   params: {
     phrase?: string | null; keyword?: string | null; color?: string; music?: string | null; pace?: string; subs?: string | null;
     accent?: string; ink?: string; font?: string; auto_font?: string; layout?: string; position?: string; auto_position?: string; scene?: string;
     edit?: { mode: 'single' | 'mix'; takes: number; transitions?: string[] };
+    illustrated?: { type: string }[];
   } | null;
   status: string;
   output_path: string | null;
@@ -104,7 +110,9 @@ export default async function ProyectoPage({ params }: { params: { id: string } 
     const e = p.edit;
     const edit = e ? (e.mode === 'single' ? '1 toma' : `${e.takes} tomas${e.transitions?.length ? ` · ${e.transitions.map((t) => TRANSITION_NAME[t] ?? t).join(', ')}` : ''}`) : null;
     const f = isFont(p.font) ? p.font : isFont(p.auto_font) ? p.auto_font : null;
-    return [edit, f ? `letra ${FONT_SETS[f].label.toLowerCase()}` : null, p.color, p.music ?? 'sin música', p.subs ? `subs ${p.subs}` : p.pace].filter(Boolean).join(' · ');
+    const n = Array.isArray(p.illustrated) ? p.illustrated.length : 0;
+    const anim = n ? `${n} ${n === 1 ? 'animación' : 'animaciones'} (${[...new Set(p.illustrated!.map((x) => SCENE_NAME[x.type] ?? x.type))].join(', ')})` : null;
+    return [edit, anim, f ? `letra ${FONT_SETS[f].label.toLowerCase()}` : null, p.color, p.music ?? 'sin música', p.subs ? `subs ${p.subs}` : p.pace].filter(Boolean).join(' · ');
   };
 
   const toReview: ReviewVideo[] = variants
