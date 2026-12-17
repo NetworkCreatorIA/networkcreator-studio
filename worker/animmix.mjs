@@ -4,6 +4,7 @@
 
 import { run, masterAudio } from './render.mjs';
 import { sfxFiles, LIBRARY } from './sfx.mjs';
+import { loudnessOf } from './audiocheck.mjs';
 
 export const MUSIC_UNDER_DB = 18;
 export const SFX_BOOST_DB = 9; // sfx.mjs deja 20-22 dB bajo la voz; aquí van ~12
@@ -64,14 +65,17 @@ export async function mixAnimation({ video, voice, music, sfx = [], durationS, o
   args.push('-filter_complex', parts.join(';'), '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'pcm_s16le', '-t', D);
   await run('ffmpeg', [...args, raw.replace(/\.mp4$/, '.mov')]);
   const m = await masterAudio(raw.replace(/\.mp4$/, '.mov'), out);
-  // loudnorm a veces deja el pico real justo por encima de −1 dBTP (revisar_audio lo rechaza):
-  // se baja lo justo, que el volumen sigue dentro de −14 ± 1.
-  const tp = Number(m?.input_tp);
-  const cut = peakCutDb(tp);
-  if (cut > 0) {
-    const fixed = `${tmp}-pico.mp4`;
+  // loudnorm a veces deja el pico real por encima de −1 dBTP (revisar_audio lo rechaza). Se mide
+  // el archivo YA masterizado (como revisar_audio, no la medida de antes del máster) y se baja lo justo;
+  // si aun así no basta, un limitador suave (sin tocar casi el volumen, que sigue en −14 ± 1).
+  for (let pass = 0; pass < 2; pass++) {
+    const tp = (await loudnessOf(out)).tp;
+    const cut = peakCutDb(tp);
+    if (!cut) break;
+    const fixed = `${tmp}-pico${pass}.mp4`;
+    const af = pass === 0 ? `volume=-${cut}dB` : 'alimiter=limit=0.72:attack=1:release=50:level=0';
     await run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-i', out, '-map', '0:v', '-map', '0:a', '-c:v', 'copy',
-      '-af', `volume=-${cut}dB`, '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-ac', '2', '-movflags', '+faststart', fixed]);
+      '-af', af, '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-ac', '2', '-movflags', '+faststart', fixed]);
     await run('mv', [fixed, out]);
   }
   return m;
