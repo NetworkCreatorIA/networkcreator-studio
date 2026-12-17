@@ -36,13 +36,15 @@ type Variant = {
     accent?: string; ink?: string; font?: string; auto_font?: string; layout?: string; position?: string; auto_position?: string; scene?: string;
     edit?: { mode: 'single' | 'mix'; takes: number; transitions?: string[] };
     illustrated?: { type: string }[];
+    blurs?: number;
+    end_card_done?: boolean;
   } | null;
   status: string;
   output_path: string | null;
   scheduled_for: string | null;
 };
 
-const TRANSITION_NAME: Record<string, string> = { fade: 'fundido', smoothleft: 'deslizar', zoomin: 'zoom', fadewhite: 'destello' };
+const TRANSITION_NAME: Record<string, string> = { fade: 'fundido', smoothleft: 'deslizar', zoomin: 'zoom', fadewhite: 'destello', hblur: 'desenfoque' };
 
 const STEPS = ['Subido', 'Montando', 'Revisar', 'Programado'] as const;
 
@@ -112,7 +114,8 @@ export default async function ProyectoPage({ params }: { params: { id: string } 
     const f = isFont(p.font) ? p.font : isFont(p.auto_font) ? p.auto_font : null;
     const n = Array.isArray(p.illustrated) ? p.illustrated.length : 0;
     const anim = n ? `${n} ${n === 1 ? 'animación' : 'animaciones'} (${[...new Set(p.illustrated!.map((x) => SCENE_NAME[x.type] ?? x.type))].join(', ')})` : null;
-    return [edit, anim, f ? `letra ${FONT_SETS[f].label.toLowerCase()}` : null, p.color, p.music ?? 'sin música', p.subs ? `subs ${p.subs}` : p.pace].filter(Boolean).join(' · ');
+    const fx = [typeof p.blurs === 'number' && p.blurs > 0 ? `${p.blurs} desenfoque${p.blurs === 1 ? '' : 's'}` : null, p.end_card_done ? 'tarjeta final' : null].filter(Boolean).join(', ') || null;
+    return [edit, anim, fx, f ? `letra ${FONT_SETS[f].label.toLowerCase()}` : null, p.color, p.music ?? 'sin música', p.subs ? `subs ${p.subs}` : p.pace].filter(Boolean).join(' · ');
   };
 
   const toReview: ReviewVideo[] = variants

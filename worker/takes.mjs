@@ -65,7 +65,7 @@ function rng(seed) {
 }
 
 // Transiciones: sobre todo cortes secos; a veces una suave. [nombre xfade, duración]
-const TRANSITIONS = [['cut', 0], ['cut', 0], ['cut', 0], ['fade', 0.3], ['smoothleft', 0.3], ['zoomin', 0.3], ['fadewhite', 0.2]];
+const TRANSITIONS = [['cut', 0], ['cut', 0], ['cut', 0], ['fade', 0.3], ['smoothleft', 0.3], ['zoomin', 0.3], ['fadewhite', 0.2], ['hblur', 0.3]];
 
 /**
  * Montaje de una variante a partir de las tomas. Puro.

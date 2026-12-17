@@ -10,7 +10,7 @@ import { createClient } from '@supabase/supabase-js';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { renderVariant, probe, PACE_SPEED, measureLoudness, musicGainFor } from './render.mjs';
+import { renderVariant, probe, PACE_SPEED, measureLoudness, musicGainFor, logoHasAlpha } from './render.mjs';
 import { classifyClip } from './classify.mjs';
 import { transcribe, chunkWords, SUB_STYLES } from './subtitles.mjs';
 import { brollAss, talkingAss, talkingHookLayout, zoomExpr, zoomWindows, lookFor, hashOf, INKS, BAND_H, effectiveLayout, readingSeconds } from './style.mjs';
@@ -121,6 +121,7 @@ async function renderJob({ variant_id }) {
     let segments = null;
     let scenes = null; // (duración final) → escenas animadas (lib/scenes.ts)
     let sceneLook = {};
+    let blurAt = []; // saltos de zoom que pasan con desenfoque (Reglas-de-estilo)
     const { durationS } = await probe(input);
     let autoPosition = null;
     // Frase sobre clip: el vídeo dura algo menos de lo que se tarda en leer el
@@ -170,6 +171,9 @@ async function renderJob({ variant_id }) {
       }
       zoom = zoomExpr({ kind: 'talking', chunks });
       zoomJumps = zoomWindows(chunks).map(([a]) => a);
+      // Uno de cada tres saltos se hace con desenfoque de 0,2 s; el resto, corte seco.
+      const hb = hashOf(variant.id) >>> 13;
+      if (p.blur !== false) blurAt = zoomJumps.filter((_, i) => (hb + i) % 3 === 0);
       spoken = chunks.flatMap((c) => c.words ?? []);
       // Ilustrar lo que se dice: tarjetas animadas bajo el pecho cuando nombra algo concreto.
       // Con la franja del formato B los subtítulos bajan a esa zona: ahí no caben.
@@ -205,6 +209,27 @@ async function renderJob({ variant_id }) {
       }
     }
 
+    // Tarjeta final con el logo del usuario (solo vídeos hablando: los de fondo van en bucle).
+    let endCard = null;
+    if (clip.kind === 'talking' && p.end_card !== false) {
+      const { data: logos } = await supabase
+        .from('studio_assets')
+        .select('storage_path')
+        .eq('user_id', variant.user_id)
+        .eq('is_logo', true)
+        .order('created_at', { ascending: false })
+        .limit(1);
+      const sp = logos?.[0]?.storage_path;
+      if (sp) {
+        const img = await supabase.storage.from(BUCKET).download(sp);
+        if (!img.error) {
+          const logo = path.join(dir, `logo${path.extname(sp) || '.png'}`);
+          await writeFile(logo, Buffer.from(await img.data.arrayBuffer()));
+          endCard = { logo, alpha: await logoHasAlpha(logo) };
+        }
+      }
+    }
+
     // La música empieza en su parte con energía (según lo que dure el vídeo).
     let musicStartS = 0;
     let musicGainDb = -12;
@@ -234,7 +259,7 @@ async function renderJob({ variant_id }) {
     const report = {};
     await renderVariant({
       input, output, kind: clip.kind, music, color: p.color, pace: p.pace, textAss, overlays, segments, musicStartS, musicGainDb,
-      zoom, startFrac: mixed ? 0 : look.startFrac, band, maxOutS, sfx, scenes, sceneLook, report,
+      zoom, startFrac: mixed ? 0 : look.startFrac, band, maxOutS, sfx, scenes, sceneLook, report, blurAt, endCard,
     });
 
     const outPath = `${variant.user_id}/out/${variant.id}.mp4`;
@@ -248,6 +273,8 @@ async function renderJob({ variant_id }) {
       ...(autoPosition ? { auto_position: autoPosition } : {}),
       ...(look.autoFont ? { auto_font: look.font } : {}),
       ...(report.scenes?.length ? { illustrated: report.scenes } : {}),
+      ...(endCard ? { end_card_done: true } : {}),
+      ...(blurAt.length ? { blurs: blurAt.length } : {}),
       ...(mixed ? { edit: { mode: mixed.mode, takes: mixed.segments.length, transitions: mixed.transitions.filter((t) => t[0] !== 'cut').map((t) => t[0]) } } : {}),
     };
     const done = { status: 'ready', output_path: outPath, ...(Object.keys(extra).length ? { params: { ...p, ...extra } } : {}) };

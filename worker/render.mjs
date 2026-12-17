@@ -28,6 +28,10 @@ const AUDIO_FADE_S = 0.012; // en cada corte, para que no haga "clic"
 export const OUT_W = 1080;
 export const OUT_H = 1920;
 
+/** Tarjeta final con logo (Reglas-de-estilo): 1,2 s, logo de 360 px. */
+export const END_CARD_S = 1.2;
+export const END_CARD_LOGO_W = 360;
+
 export const COLOR_FILTERS = {
   original: null,
   oscuro: 'eq=brightness=-0.08:contrast=1.15:saturation=1.05',
@@ -72,6 +76,8 @@ export function buildRenderArgs({
   maxOutS = 0, // fondo: como mucho estos segundos (que leer la frase dure más que el clip y se vea en bucle)
   sfx = [], // efectos (sfx.mjs → sfxFiles): [{ file, at, len, rate, gainDb }] en segundos del vídeo final
   scenes = [], // escenas animadas ya pintadas (scenes.mjs → renderScenes): [{ pattern, start, end, y }]
+  blurAt = [], // transición con desenfoque: segundos del vídeo final en que el encuadre pasa borroso
+  endCard = null, // tarjeta final: { logo, alpha } (logo blanco sobre #0A0A0A, END_CARD_S)
 }) {
   if (kind !== 'broll' && kind !== 'talking') throw new Error(`kind inválido: ${kind}`);
   if (!(color in COLOR_FILTERS)) throw new Error(`color inválido: ${color}`);
@@ -103,6 +109,13 @@ export function buildRenderArgs({
   }
   const grade = kind === 'talking' && color === 'original' ? WARM_GRADE : COLOR_FILTERS[color];
   if (grade) v.push(grade);
+  // Transición con desenfoque (Reglas-de-estilo): el encuadre se emborrona y vuelve en ~0,4 s,
+  // en tres escalones por fotograma (≈ 30 px en el centro). Con tarjeta final, también justo antes.
+  const blurs = [...blurAt.filter((t) => t > 0.2 && t < outDuration - 0.2), ...(endCard ? [outDuration] : [])];
+  if (blurs.length) {
+    const win = (d) => blurs.map((t) => `between(t,${(t - d).toFixed(3)},${(t + d).toFixed(3)})`).join('+');
+    v.push(`gblur=sigma=3:enable='${win(0.2)}'`, `gblur=sigma=6:enable='${win(0.134)}'`, `gblur=sigma=9:enable='${win(0.067)}'`);
+  }
   if (band > 0) {
     // Formato B: se queda la parte de arriba del encuadre (la cara) y se baja; abajo
     // se pierde lo que tapa la interfaz de Instagram.
@@ -180,12 +193,28 @@ export function buildRenderArgs({
     graph.push(`[${last}][scn${i}]overlay=x=0:y=${Math.round(+sc.y || 0)}:eof_action=pass:enable='between(t,${start},${end})'[sc${i}]`);
     last = `sc${i}`;
   });
-  graph.push(`[${last}]${top.join(',')}[v]`);
+  const total = endCard ? +(outDuration + END_CARD_S).toFixed(3) : outDuration;
+  if (endCard) {
+    // Tarjeta final: logo blanco (si tiene transparencia) centrado, 360 px, sobre #0A0A0A; entra con fundido de 0,4 s.
+    graph.push(`[${last}]${[...top, 'setsar=1'].join(',')}[vmain]`);
+    args.push('-loop', '1', '-framerate', '30', '-t', String(END_CARD_S), '-i', endCard.logo);
+    const idx = args.filter((x) => x === '-i').length - 1;
+    graph.push(
+      `color=c=0x0A0A0A:s=${OUT_W}x${OUT_H}:r=30:d=${END_CARD_S}[cardbg]`,
+      `[${idx}:v]scale=${END_CARD_LOGO_W}:-2,format=rgba${endCard.alpha ? ',lutrgb=r=255:g=255:b=255' : ''},fade=t=in:st=0:d=0.4:alpha=1[logo]`,
+      '[cardbg][logo]overlay=(W-w)/2:(H-h)/2:shortest=1,fps=30,format=yuv420p,setsar=1[card]',
+      '[vmain][card]concat=n=2:v=1:a=0[v]'
+    );
+  } else {
+    graph.push(`[${last}]${top.join(',')}[v]`);
+  }
 
-  const fadeOut = Math.min(1.5, outDuration / 3);
-  const fadeOutSt = Math.max(0, outDuration - fadeOut).toFixed(3);
+  // Con tarjeta final la música sigue y se apaga sobre la tarjeta; la voz se alarga con silencio.
+  const fadeOut = endCard ? END_CARD_S + 0.3 : Math.min(1.5, outDuration / 3);
+  const fadeOutSt = Math.max(0, total - fadeOut).toFixed(3);
+  const pad = endCard ? `,apad=whole_dur=${total}` : '';
   const musicChain = (fadeIn) =>
-    `[1:a]atrim=0:${outDuration},asetpts=PTS-STARTPTS,aformat=channel_layouts=stereo,` +
+    `[1:a]atrim=0:${total},asetpts=PTS-STARTPTS,aformat=channel_layouts=stereo,` +
     `afade=t=in:d=${fadeIn},afade=t=out:st=${fadeOutSt}:d=${fadeOut.toFixed(3)}`;
   const fx = sfx.filter((e) => e && e.file && e.at >= 0 && e.at < outDuration - 0.1);
   const A = fx.length ? 'amain' : 'a';
@@ -194,13 +223,13 @@ export function buildRenderArgs({
     graph.push(`${musicChain(0.2)}[${A}]`);
   } else if (music) {
     graph.push(
-      `[${srcA}]${VOICE_CHAIN},aformat=channel_layouts=stereo,asplit=2[voz1][voz2]`,
+      `[${srcA}]${VOICE_CHAIN},aformat=channel_layouts=stereo${pad},asplit=2[voz1][voz2]`,
       `${musicChain(0.6)},volume=${(+musicGainDb).toFixed(2)}dB[m]`, // ~12 dB por debajo de la voz
       '[m][voz1]sidechaincompress=threshold=0.02:ratio=4:attack=40:release=450[mduck]', // ~7 dB menos al hablar
       `[voz2][mduck]amix=inputs=2:duration=first:normalize=0[${A}]`
     );
   } else {
-    graph.push(`[${srcA}]${VOICE_CHAIN},aformat=channel_layouts=stereo[${A}]`);
+    graph.push(`[${srcA}]${VOICE_CHAIN},aformat=channel_layouts=stereo${pad}[${A}]`);
   }
   if (fx.length) {
     // Efectos: cada uno es una entrada más, con su tono, volumen y momento.
@@ -224,7 +253,7 @@ export function buildRenderArgs({
   args.push(
     '-filter_complex', graph.join(';'),
     '-map', '[v]', '-map', '[a]',
-    '-t', String(outDuration),
+    '-t', String(total),
     '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-profile:v', 'high',
     '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-ac', '2',
     '-movflags', '+faststart',
@@ -299,6 +328,21 @@ export async function masterAudio(input, output) {
   return measureLoudness(output);
 }
 
+/**
+ * ¿El logo tiene transparencia de verdad? (PNG con fondo transparente). Solo entonces se
+ * pinta en blanco; un JPG o un PNG con fondo se deja tal cual para no hacer un cuadro blanco.
+ */
+export async function logoHasAlpha(file) {
+  try {
+    const { err } = await run('ffmpeg', ['-hide_banner', '-v', 'info', '-i', file, '-frames:v', '1',
+      '-vf', 'format=rgba,alphaextract,signalstats,metadata=print:key=lavfi.signalstats.YMIN', '-f', 'null', '-']);
+    const m = /lavfi\.signalstats\.YMIN=(\d+)/.exec(err);
+    return m ? Number(m[1]) < 250 : false;
+  } catch {
+    return false;
+  }
+}
+
 export const MUSIC_UNDER_VOICE_DB = 12;
 
 /**
@@ -326,6 +370,8 @@ export async function renderVariant({
   musicGainDb = -12, zoom = null, startFrac = 0, band = 0, maxOutS = 0, sfx = null,
   scenes = null, // (duración final) → escenas (lib/scenes.ts) a pintar con sceneLook
   sceneLook = {}, // { accent, font, theme }
+  blurAt = [], // transiciones con desenfoque (s del vídeo final)
+  endCard = null, // { logo, alpha }: tarjeta final con el logo
   report = null, // si se pasa, aquí queda lo que se pintó (report.scenes)
 }) {
   const { durationS, hasAudio } = await probe(input);
@@ -350,7 +396,7 @@ export async function renderVariant({
     const raw = path.join(dir, 'raw.mp4');
     await run('ffmpeg', buildRenderArgs({
       input, output: raw, kind, music, color, pace, durationS, subsFile, overlays, segments, musicStartS, musicGainDb,
-      zoom: z, inputStartS, band, maxOutS, sfx: fx, scenes: painted,
+      zoom: z, inputStartS, band, maxOutS, sfx: fx, scenes: painted, blurAt, endCard,
     }));
     await masterAudio(raw, output);
     return output;

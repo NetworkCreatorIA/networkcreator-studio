@@ -174,3 +174,35 @@ test('frase sobre clip: el vídeo se corta para que leer dure más que el clip',
   // A los vídeos hablando nunca se les corta.
   assert.equal(t(buildRenderArgs({ input: 'a.mp4', output: 'b.mp4', kind: 'talking', durationS: 14, maxOutS: 6 })), 14);
 });
+
+test('desenfoque: gblur solo alrededor de cada salto (0,2 s)', () => {
+  const args = buildRenderArgs({ input: 'a.mp4', output: 'b.mp4', kind: 'talking', durationS: 6, blurAt: [2, 0.1, 5.95] });
+  const g = args[args.indexOf('-filter_complex') + 1];
+  assert.match(g, /gblur=sigma=9:enable='between\(t,1\.933,2\.067\)'/);
+  assert.match(g, /gblur=sigma=3:enable='between\(t,1\.800,2\.200\)'/);
+  assert.doesNotMatch(g, /between\(t,-/); // los saltos pegados al borde no
+});
+
+test('tarjeta final: logo en blanco sobre negro, 1,2 s más y la voz rellenada', async () => {
+  const logo = f('logo.png');
+  await run('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', "color=c=red:s=400x200,format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if(between(X,50,350)*between(Y,50,150),255,0)'", '-frames:v', '1', logo]);
+  const args = buildRenderArgs({ input: 'a.mp4', output: 'b.mp4', kind: 'talking', durationS: 4, endCard: { logo, alpha: true } });
+  const g = args[args.indexOf('-filter_complex') + 1];
+  assert.match(g, /concat=n=2:v=1:a=0\[v\]/);
+  assert.match(g, /lutrgb=r=255:g=255:b=255/);
+  assert.match(g, /apad=whole_dur=5\.2/);
+  assert.equal(args[args.lastIndexOf('-t') + 1], '5.2');
+
+  const out = f('card.mp4');
+  await renderVariant({ input: f('clip.mp4'), output: out, kind: 'talking', zoom: zoomExpr({ kind: 'talking' }), blurAt: [2], endCard: { logo, alpha: true } });
+  const p = await probe(out);
+  assert.ok(Math.abs(p.durationS - 5.2) < 0.15, `duración ${p.durationS}`);
+  // Último fotograma: fondo #0A0A0A con el logo blanco en el centro.
+  const px = async (x, y) => {
+    const { err } = await run('ffmpeg', ['-hide_banner', '-sseof', '-0.1', '-i', out, '-frames:v', '1', '-vf', `crop=8:8:${x}:${y},signalstats,metadata=print:key=lavfi.signalstats.YAVG`, '-f', 'null', '-']);
+    return [Number(/YAVG=([\d.]+)/.exec(err)[1])];
+  };
+  const [bg, mid] = [await px(40, 40), await px(536, 956)];
+  assert.ok(bg[0] < 35, `fondo ${bg[0]}`);
+  assert.ok(mid[0] > 220, `logo ${mid[0]}`);
+});
