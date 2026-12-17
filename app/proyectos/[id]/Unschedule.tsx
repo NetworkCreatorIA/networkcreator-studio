@@ -1,13 +1,14 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useSafeTransition } from '@/app/useSafeTransition';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { unscheduleProject } from '../actions';
 
 /** Devuelve a «por revisar» lo que aún no ha salido, para elegir otro horario. */
 export default function Unschedule({ clipId }: { clipId: string }) {
   const router = useRouter();
-  const [pending, start] = useTransition();
+  const [pending, start] = useSafeTransition();
   const [error, setError] = useState<string | null>(null);
   return (
     <>

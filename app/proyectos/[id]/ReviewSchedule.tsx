@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo, useState, useTransition } from 'react';
+import { useSafeTransition } from '@/app/useSafeTransition';
+import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { scheduleProject } from '../actions';
 import StyleEditor, { type EditableVideo } from './StyleEditor';
@@ -31,7 +32,7 @@ export default function ReviewSchedule({
   hasPlan: boolean;
 }) {
   const router = useRouter();
-  const [pending, start] = useTransition();
+  const [pending, start] = useSafeTransition();
   const [off, setOff] = useState<Set<string>>(new Set());
   const [date, setDate] = useState(suggestion?.date ?? addDays(today, 1));
   const [startMin, setStartMin] = useState(suggestion?.startMin ?? RECOMMENDED_START);

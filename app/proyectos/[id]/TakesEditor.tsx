@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useSafeTransition } from '@/app/useSafeTransition';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { reorderTakes } from '../takes';
 
@@ -12,7 +13,7 @@ export default function TakesEditor({ montageId, takes: initial, locked, kind = 
   const router = useRouter();
   const [takes, setTakes] = useState(initial);
   const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  const [pending, start] = useSafeTransition();
   const changed = takes.some((t, i) => t.id !== initial[i].id || t.skip !== initial[i].skip);
   const inside = takes.filter((t) => !t.skip).length;
 

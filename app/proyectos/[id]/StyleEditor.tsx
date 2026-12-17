@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useSafeTransition } from '@/app/useSafeTransition';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { editVariant } from '../actions';
 import TextPreview, { FONT_SAMPLE } from './TextPreview';
@@ -52,7 +53,7 @@ export default function StyleEditor({
   const [position, setPosition] = useState<PositionKey | 'auto'>(video.positionAuto ? 'auto' : video.position);
   const [toOthers, setToOthers] = useState(others > 0);
   const [save, setSave] = useState(true);
-  const [pending, start] = useTransition();
+  const [pending, start] = useSafeTransition();
   const [error, setError] = useState<string | null>(null);
 
   function submit() {

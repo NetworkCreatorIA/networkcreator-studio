@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useSafeTransition } from '@/app/useSafeTransition';
+import { useState } from 'react';
 import { useClipVideo } from './ClipVideo';
 import { saveSubtitles } from './actions';
 
@@ -12,7 +13,7 @@ export default function SubtitleEditor({ clipId, lines }: { clipId: string; line
   const video = useClipVideo();
   const [texts, setTexts] = useState(lines.map((l) => l.text));
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [pending, start] = useTransition();
+  const [pending, start] = useSafeTransition();
   const changed = texts.map((t, i) => t !== lines[i].text);
 
   const save = () =>

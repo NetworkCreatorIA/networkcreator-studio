@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useSafeTransition } from '@/app/useSafeTransition';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { renameProject } from '../actions';
 import { MAX_TITLE } from '@/lib/project';
@@ -10,7 +11,7 @@ export default function ProjectTitle({ clipId, name }: { clipId: string; name: s
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(name);
-  const [pending, start] = useTransition();
+  const [pending, start] = useSafeTransition();
   const [error, setError] = useState<string | null>(null);
 
   if (!editing) {

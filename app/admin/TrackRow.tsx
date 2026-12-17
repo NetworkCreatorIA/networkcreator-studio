@@ -1,6 +1,6 @@
 'use client';
 
-import { useTransition } from 'react';
+import { useSafeTransition } from '@/app/useSafeTransition';
 import { useRouter } from 'next/navigation';
 import { deleteTrack, setTrackStyle, toggleTrack } from './actions';
 
@@ -8,7 +8,7 @@ export default function TrackRow({ id, title, active, url, style, styles, synced
   id: string; title: string; active: boolean; url: string | null; style: string; styles: { id: string; label: string }[]; synced: boolean;
 }) {
   const router = useRouter();
-  const [pending, start] = useTransition();
+  const [pending, start] = useSafeTransition();
   const run = (fn: () => Promise<unknown>) => start(async () => { await fn(); router.refresh(); });
 
   return (

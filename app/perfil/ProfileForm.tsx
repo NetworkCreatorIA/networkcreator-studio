@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useSafeTransition } from '@/app/useSafeTransition';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { saveProfile } from './actions';
 import { aboutLevel, countWords, MAX_ABOUT_CHARS, MAX_TOPICS, MIN_DESCRIPTION_WORDS, SUGGESTED_TOPICS, TONES } from '@/lib/profile';
@@ -20,7 +21,7 @@ export default function ProfileForm({ initial, firstTime, next, cta }: { initial
   const level = aboutLevel(aboutWords);
   const [errors, setErrors] = useState<string[]>([]);
   const [saved, setSaved] = useState(false);
-  const [pending, start] = useTransition();
+  const [pending, start] = useSafeTransition();
   const words = countWords(desc);
 
   const toggle = (t: string) =>

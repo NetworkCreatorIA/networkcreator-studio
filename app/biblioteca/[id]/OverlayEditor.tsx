@@ -1,6 +1,7 @@
 'use client';
 
-import { useRef, useState, useTransition } from 'react';
+import { useSafeTransition } from '@/app/useSafeTransition';
+import { useRef, useState } from 'react';
 import { createClient } from '@/utils/supabase/client';
 import { OVERLAY_POSITIONS, OVERLAY_SIZES, MAX_OVERLAYS, type Overlay } from '@/lib/overlays';
 import { registerAsset, saveOverlays } from './actions';
@@ -21,7 +22,7 @@ export default function OverlayEditor(props: {
   const [rows, setRows] = useState<Overlay[]>(props.initial);
   const [uploadAsLogo, setUploadAsLogo] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [pending, start] = useTransition();
+  const [pending, start] = useSafeTransition();
   const [uploading, setUploading] = useState(false);
   const max = props.durationS ?? 600;
 

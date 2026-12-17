@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo, useState, useTransition } from 'react';
+import { useSafeTransition } from '@/app/useSafeTransition';
+import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { prepareScript } from '@/lib/animation';
 import { createAnimation, moreSpeeches, approveScript, generateTen, anotherVersion, setAnimationStatus } from './actions';
@@ -13,7 +14,7 @@ export function NewAnimation({ disabled, initialTopic = '', ideaId = null }: { d
   const [topic, setTopic] = useState(initialTopic);
   const [details, setDetails] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  const [pending, start] = useSafeTransition();
   return (
     <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -54,7 +55,7 @@ export function ScriptEditor({ id, speeches, voices, voice: initialVoice }: {
   const [texts, setTexts] = useState(() => speeches.map((s) => s.lineas.join('\n')));
   const [voice, setVoice] = useState(initialVoice);
   const [msg, setMsg] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  const [pending, start] = useSafeTransition();
   const text = texts[sel] ?? '';
   const prepared = useMemo(() => prepareScript(text), [text]);
   const changed = prepared.lines.join('\n') !== text.split('\n').map((l) => l.trim()).filter(Boolean).join('\n');
@@ -123,7 +124,7 @@ export function ScriptEditor({ id, speeches, voices, voice: initialVoice }: {
 export function VersionActions({ id, canTen }: { id: string; canTen: boolean }) {
   const router = useRouter();
   const [msg, setMsg] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  const [pending, start] = useSafeTransition();
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
@@ -154,7 +155,7 @@ export function VersionActions({ id, canTen }: { id: string; canTen: boolean }) 
 }
 
 export function VariantButtons({ id, status }: { id: string; status: string }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useSafeTransition();
   if (!['ready', 'approved', 'discarded'].includes(status)) return null;
   return (
     <div style={{ display: 'flex', gap: 6 }}>

@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo, useState, useTransition } from 'react';
+import { useSafeTransition } from '@/app/useSafeTransition';
+import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { scheduleAnimations, unscheduleAnimations } from './actions';
 import { addDays, intervalSlots, suggestStart, DEFAULT_TZ, INTERVALS, RECOMMENDED_EVERY, RECOMMENDED_START } from '@/lib/schedule';
@@ -18,7 +19,7 @@ export default function AnimSchedule({ rootId, approved, today, taken, dailyLimi
   dailyLimit: number;
 }) {
   const router = useRouter();
-  const [pending, start] = useTransition();
+  const [pending, start] = useSafeTransition();
   const first = useMemo(() => suggestStart({ taken, n: Math.max(1, approved.length), dailyLimit, now: new Date() }), [taken, approved.length, dailyLimit]);
   const [date, setDate] = useState(first?.date ?? addDays(today, 1));
   const [startMin, setStartMin] = useState(first?.startMin ?? RECOMMENDED_START);
@@ -90,7 +91,7 @@ export default function AnimSchedule({ rootId, approved, today, taken, dailyLimi
 
 export function AnimUnschedule({ rootId, count, next }: { rootId: string; count: number; next: string | null }) {
   const router = useRouter();
-  const [pending, start] = useTransition();
+  const [pending, start] = useSafeTransition();
   const [error, setError] = useState<string | null>(null);
   if (!count) return null;
   return (

@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useSafeTransition } from '@/app/useSafeTransition';
+import { useState } from 'react';
 import { generateVariants } from './actions';
 import { COLORS, MUSIC_STYLES, PACES, SUB_STYLES, type Color, type MusicStyle, type Pace, type SubStyle } from '@/lib/variants';
 
@@ -48,7 +49,7 @@ export default function GenerateForm(props: {
   const [paces, setPaces] = useState<Pace[]>([...PACES]);
   const [subs, setSubs] = useState<SubStyle[]>([...SUB_STYLES]);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [pending, start] = useTransition();
+  const [pending, start] = useSafeTransition();
   const broll = props.kind === 'broll';
 
   const submit = () =>

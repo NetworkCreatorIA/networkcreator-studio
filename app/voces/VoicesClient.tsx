@@ -1,6 +1,7 @@
 'use client';
 
-import { useRef, useState, useTransition } from 'react';
+import { useSafeTransition } from '@/app/useSafeTransition';
+import { useRef, useState } from 'react';
 import { createClient } from '@/utils/supabase/client';
 import { sampleUrl, CLONE_CONSENT, CLONE_MIN_S, CLONE_MAX_S, TEST_MAX_CHARS } from '@/lib/voices';
 import { setDefaultVoice, testVoice, registerOwnVoice } from './actions';
@@ -15,7 +16,7 @@ export default function VoicesClient(props: {
   userId: string; voices: V[]; current: string; tests: TestRow[]; own: OwnRow[]; premium: boolean; isPro: boolean;
 }) {
   const [current, setCurrent] = useState(props.current);
-  const [pending, start] = useTransition();
+  const [pending, start] = useSafeTransition();
   const [err, setErr] = useState<string | null>(null);
   const label = (id: string) => props.voices.find((v) => v.id === id)?.label ?? props.own.find((o) => o.id === id)?.name ?? id;
 
@@ -64,7 +65,7 @@ export default function VoicesClient(props: {
 function TryIt({ voices, own, tests, label, initial }: { voices: V[]; own: OwnRow[]; tests: TestRow[]; label: (id: string) => string; initial: string }) {
   const [voice, setVoice] = useState(initial);
   const [text, setText] = useState('');
-  const [pending, start] = useTransition();
+  const [pending, start] = useSafeTransition();
   const [err, setErr] = useState<string | null>(null);
   return (
     <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>

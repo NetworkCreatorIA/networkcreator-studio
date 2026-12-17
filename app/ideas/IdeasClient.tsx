@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useSafeTransition } from '@/app/useSafeTransition';
+import { useState } from 'react';
 import { requestIdeas, setIdeaStatus } from './actions';
 
 export type IdeaRow = {
@@ -14,7 +15,7 @@ export type IdeaRow = {
 export function RequestIdeas({ disabled, topics }: { disabled: boolean; topics: string[] }) {
   const [focus, setFocus] = useState('');
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [pending, start] = useTransition();
+  const [pending, start] = useSafeTransition();
   return (
     <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -36,7 +37,7 @@ export function RequestIdeas({ disabled, topics }: { disabled: boolean; topics: 
 }
 
 export function IdeaCard({ idea }: { idea: IdeaRow }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useSafeTransition();
   const [open, setOpen] = useState(idea.status !== 'recorded');
   const c = idea.content ?? {};
   const set = (s: 'new' | 'saved' | 'discarded') => start(() => setIdeaStatus(idea.id, s));
