@@ -1,5 +1,7 @@
 import { createClient } from '@/utils/supabase/server';
 import { buildCaption } from '@/lib/hashtags';
+import { isTrendAudio } from '@/lib/trends';
+import TrendAudioHint from '@/app/TrendAudioHint';
 import { addDays, localDate, localToUtc, DEFAULT_TZ } from '@/lib/schedule';
 import Nav from '@/app/Nav';
 import AutoRefresh from '@/app/AutoRefresh';
@@ -7,11 +9,16 @@ import AutoRefresh from '@/app/AutoRefresh';
 const BUCKET = 'studio-clips';
 const DAYS = 21;
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const kindOf = (v: { clip?: { kind: string } | { kind: string }[] | null }) => {
+  const c = Array.isArray(v.clip) ? v.clip[0] : v.clip;
+  return c?.kind === 'talking' || c?.kind === 'broll' ? c.kind : null;
+};
 const STATUS: Record<string, string> = { scheduled: 'Programado', published: 'Publicado', failed: 'Ha fallado' };
 
 type Row = {
   id: string;
-  params: { phrase?: string | null } | null;
+  params: { phrase?: string | null; trend_audio?: unknown } | null;
+  clip?: { kind: string } | { kind: string }[] | null;
   caption: string | null;
   hashtags: string[];
   status: string;
@@ -33,7 +40,7 @@ export default async function CalendarioPage({ searchParams }: { searchParams: {
   const [{ data: rows }, { count: working }] = await Promise.all([
     supabase
       .from('studio_variants')
-      .select('id, params, caption, hashtags, status, output_path, scheduled_for')
+      .select('id, params, caption, hashtags, status, output_path, scheduled_for, clip:studio_clips(kind)')
       .gte('scheduled_for', localToUtc(today, 0).toISOString())
       .lt('scheduled_for', localToUtc(addDays(today, DAYS), 0).toISOString())
       .order('scheduled_for', { ascending: true })
@@ -127,6 +134,9 @@ export default async function CalendarioPage({ searchParams }: { searchParams: {
                   <span style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0, flex: 1 }}>
                     {v.params?.phrase && <span style={{ fontWeight: 600, fontSize: 14 }}>{v.params.phrase}</span>}
                     <span className="muted" style={{ fontSize: 12, whiteSpace: 'pre-wrap' }}>{caption}</span>
+                    {isTrendAudio(v.params?.trend_audio) && (
+                      <TrendAudioHint audio={v.params.trend_audio} kind={kindOf(v)} />
+                    )}
                     <span style={{ display: 'flex', gap: 10, fontSize: 12 }}>
                       <span className="muted">{STATUS[v.status] ?? v.status}</span>
                       {url && <a href={`${url}&download=`} style={{ color: '#b6a6ff' }}>Descargar</a>}

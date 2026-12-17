@@ -65,7 +65,7 @@ y tienen que encajar con lo que dice (si te dan su guion o transcripción, sáca
 
 Cada frase es un gancho distinto: es lo primero que se ve y decide si la gente se queda.
 Reglas:
-- Usa SOLO los formatos que te pidan, y reparte: cada frase con un formato distinto mientras queden formatos sin usar.
+- Usa SOLO los formatos que te pidan (los del radar de tendencias primero, si te los paso), y reparte: cada frase con un formato distinto mientras queden formatos sin usar.
 - Ninguna frase puede empezar con las mismas dos palabras que otra.
 - Copia la estructura del formato, nunca frases literales de otros creadores.
 - Cada frase: máximo 55 caracteres (los ganchos de vídeo hablando, 45; las listas, 200), se lee en 2 segundos, sin emojis,
@@ -149,6 +149,8 @@ export async function generatePhrases(input: {
   durationS?: number | null;
   /** Vídeo hablando: lo que dice de verdad (para ilustrarlo en el momento justo). */
   transcript?: string;
+  /** Tendencias vigentes del radar (lib/trends.ts → trendsForPrompt). Van antes que la lista fija. */
+  trends?: string;
 }): Promise<PhrasesResult> {
   const frames = input.talking ? [] : (input.frames ?? []).slice(0, 3);
   const user = [
@@ -160,6 +162,7 @@ export async function generatePhrases(input: {
     input.durationS ? `Duración del clip: ${Math.round(input.durationS)} s.` : null,
     input.script ? `Lo que dice en el vídeo (guion):\n${input.script}` : null,
     input.talking && input.transcript && input.transcript !== input.script ? `Transcripción (de aquí salen los said de illustrations):\n${input.transcript}` : null,
+    input.trends ? `\n${input.trends}\n` : null,
     `Formatos a usar: ${input.formats.join(' | ')}`,
     `Número de frases: ${input.count} (repártelas entre los formatos).`,
   ]

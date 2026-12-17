@@ -14,6 +14,7 @@ import KindButtons from '@/app/biblioteca/KindButtons';
 import GenerateForm from '@/app/variantes/GenerateForm';
 import ProjectTitle from './ProjectTitle';
 import ReviewSchedule, { type ReviewVideo } from './ReviewSchedule';
+import { isTrendAudio } from '@/lib/trends';
 import Unschedule from './Unschedule';
 import TakesEditor, { type TakeView } from './TakesEditor';
 import AutoOrderTakes from '../AutoOrderTakes';
@@ -38,6 +39,7 @@ type Variant = {
     illustrated?: { type: string }[];
     blurs?: number;
     end_card_done?: boolean;
+    trend_audio?: unknown;
   } | null;
   status: string;
   output_path: string | null;
@@ -128,6 +130,7 @@ export default async function ProyectoPage({ params }: { params: { id: string } 
         phrase: p.phrase ?? null,
         keyword: p.keyword ?? null,
         look: look(v),
+        trendAudio: isTrendAudio(p.trend_audio) ? p.trend_audio : null,
         layout: normalizeLayout(p.layout),
         // Elegida a mano, o la que escogió el worker mirando el clip.
         position: isPosition(p.position) ? p.position : isPosition(p.auto_position) ? p.auto_position : 'centro',

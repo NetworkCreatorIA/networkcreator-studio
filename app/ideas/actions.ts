@@ -4,6 +4,8 @@ import { revalidatePath } from 'next/cache';
 import { requireUser } from '@/utils/auth';
 import { createAdminClient } from '@/utils/supabase/admin';
 import { generateIdeas } from '@/lib/ai/ideas';
+import { loadTrends } from '@/lib/trends-db';
+import { trendsForPrompt } from '@/lib/trends';
 import { isProfileComplete, type ContentProfile } from '@/lib/profile';
 
 const IDEAS_PER_BATCH = 5;
@@ -27,13 +29,17 @@ export async function requestIdeas(focus: string): Promise<{ ok: true; created: 
     }
 
     // Para no repetir: los últimos ganchos que le hemos dado.
-    const { data: recent } = await supabase.from('studio_ideas').select('hook').order('created_at', { ascending: false }).limit(30);
+    const [{ data: recent }, trends] = await Promise.all([
+      supabase.from('studio_ideas').select('hook').order('created_at', { ascending: false }).limit(30),
+      loadTrends(supabase), // radar: tendencias vigentes, primero
+    ]);
 
     const ideas = await generateIdeas({
       profile: profile as ContentProfile,
       count: IDEAS_PER_BATCH,
       focus: focus.trim().slice(0, 200) || undefined,
       avoid: (recent ?? []).map((r) => r.hook),
+      trends: trendsForPrompt(trends) || undefined,
     });
 
     const rows = ideas.map((i) => ({

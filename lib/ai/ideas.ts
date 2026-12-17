@@ -49,11 +49,13 @@ export async function generateIdeas(input: {
   count: number;
   focus?: string; // "de qué va hoy", opcional
   avoid?: string[]; // ganchos ya propuestos, para no repetir
+  trends?: string; // tendencias vigentes del radar (lib/trends.ts → trendsForPrompt)
 }): Promise<Idea[]> {
   const user = [
     profileForPrompt(input.profile),
     '',
-    `Formatos que puedes usar: ${IDEA_FORMATS.join(' | ')}`,
+    input.trends ? `${input.trends}\n` : null,
+    `Formatos que puedes usar${input.trends ? ' (además de las tendencias de arriba, que van primero)' : ''}: ${IDEA_FORMATS.join(' | ')}`,
     input.focus ? `Hoy quiere ideas sobre: ${input.focus}` : null,
     input.avoid?.length ? `No repitas estos ganchos (ya se los dimos):\n${input.avoid.map((h) => `- ${h}`).join('\n')}` : null,
     `Dame ${input.count} ideas.`,

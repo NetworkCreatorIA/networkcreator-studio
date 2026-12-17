@@ -9,6 +9,8 @@ import { planVariants, COLORS, MUSIC_STYLES, PACES, SUB_STYLES, type Color, type
 import { VARIANTS_PER_CLIP } from '@/lib/plan';
 import { isProfileComplete, type ContentProfile } from '@/lib/profile';
 import { parseStyle } from '@/lib/look';
+import { loadTrends } from '@/lib/trends-db';
+import { trendsForPrompt, trendFormats, trendAudios, audiosForVariants } from '@/lib/trends';
 
 export type GenerateInput = {
   clipId: string;
@@ -166,7 +168,9 @@ async function createVariants(supabase: Supa, userId: string, input: GenerateInp
     const script = idea ? [idea.hook, ...(idea.content?.beats ?? [])].join('\n') : said || undefined;
 
     // "El clip manda": la IA ve 3 fotogramas del clip de fondo (los guarda el worker al analizarlo).
-    const frames = kind === 'broll' ? await clipFrames(userId, clip.id) : [];
+    // Radar: tendencias vigentes (14 días, no obsoletas). Sus ganchos y formatos van antes que la lista fija.
+    const [frames, trends] = await Promise.all([kind === 'broll' ? clipFrames(userId, clip.id) : Promise.resolve([]), loadTrends(supabase)]);
+    const radarFormats = trendFormats(trends);
 
     const ai = await generatePhrases({
       profile: profile as ContentProfile,
@@ -174,7 +178,8 @@ async function createVariants(supabase: Supa, userId: string, input: GenerateInp
       frames,
       durationS: clip.duration_s,
       clipDescription: input.description.trim().slice(0, 300) || idea?.title || clip.file_name || 'clip',
-      formats: formats.length ? formats : [...TREND_FORMATS],
+      formats: [...new Set([...radarFormats, ...(formats.length ? formats : TREND_FORMATS)])],
+      trends: trendsForPrompt(trends) || undefined,
       count: VARIANTS_PER_CLIP, // un gancho distinto por vídeo (fondo y hablando)
       talking: kind === 'talking',
       transcript: said || undefined,
@@ -187,7 +192,9 @@ async function createVariants(supabase: Supa, userId: string, input: GenerateInp
 
     // "Mi estilo" (colores que eligió al editar): manda sobre el reparto automático.
     const mine = parseStyle(profile.style);
-    const rows = plan.map((v) => {
+    // Audio en tendencia que el usuario añade EN INSTAGRAM al publicar (nunca se descarga ni va en el vídeo).
+    const audios = audiosForVariants(trendAudios(trends), plan.length);
+    const rows = plan.map((v, i) => {
       const phrase = ai.phrases[v.phraseIndex % ai.phrases.length];
       return {
         user_id: userId,
@@ -199,6 +206,7 @@ async function createVariants(supabase: Supa, userId: string, input: GenerateInp
           phrase: phrase?.text ?? null, format: phrase?.format ?? null, keyword: phrase?.keyword ?? null,
           ...v.look, // acento, maquetación, movimiento y arranque; la posición la elige el worker mirando el clip
           ...mine, // letra y colores del usuario, si los eligió
+          ...(audios[i] ? { trend_audio: audios[i] } : {}),
         },
         caption: ai.title,
         hashtags: ai.hashtags, // siempre 5
