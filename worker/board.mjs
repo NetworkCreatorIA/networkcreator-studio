@@ -244,7 +244,14 @@ function pieceBuilders(P) {
       for (let i = 0; i < 4; i++) h += `<div class="slot" style="left:${120 + i * 220}px;top:900px"></div>`;
       c.pop(`${c.p}tu`, c.t0, 0.4);
       c.tw(`${c.p}tu`, c.tk, 0.6, {}, { x: 660 }, 'out');
-      return `${h}<div class="tu" id="${c.p}tu" style="left:150px;top:920px">${up(c.d.texto || 'TÚ', 4)}</div>`;
+      // La ficha solo cabe «TÚ» (3 letras); un texto más largo va en una etiqueta debajo.
+      const txt = String(c.d.texto ?? '').trim();
+      const short = txt && txt.length <= 3 ? up(txt, 3) : 'TÚ';
+      if (txt.length > 3) {
+        h += pill(`${c.p}lb`, up(txt, 22), P.key, 240, 1140, 600);
+        c.pop(`${c.p}lb`, c.tk + 0.5);
+      }
+      return `${h}<div class="tu" id="${c.p}tu" style="left:150px;top:920px">${short}</div>`;
     },
 
     avion(c) {
