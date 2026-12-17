@@ -80,3 +80,11 @@ test('reparto: 7 siguen los patrones y 3 prueban lo que sube', () => {
   assert.deepEqual(g.map((x, i) => (x === 'prueba' ? i : -1)).filter((i) => i >= 0), [2, 5, 9]);
   assert.ok(patternGroups(10, false).every((x) => x === 'patron'));
 });
+
+test('animación: gancho, estructura y duración van de contexto; el diseño no', () => {
+  assert.deepEqual(readPattern(p({ parametro: 'gancho_3s', valor: 'pregunta directa', formato: 'animacion' })), { ok: true, context: { param: 'gancho_3s', valor: 'pregunta directa' } });
+  assert.deepEqual(readPattern(p({ parametro: 'duracion_s', valor: '35', formato: 'animacion' })), { ok: true, context: { param: 'duracion_s', valor: '35 s' } });
+  assert.equal(readPattern(p({ parametro: 'tipografia', valor: 'Anton', formato: 'animacion' })).ok, false);
+  const plan = editPlan([{ ...p({ parametro: 'estructura', valor: 'problema, giro, solución', formato: 'animacion' }), id: 'x' }], 'animacion');
+  assert.match(patternsForPrompt(plan), /Estructura: problema, giro, solución/);
+});
