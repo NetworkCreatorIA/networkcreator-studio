@@ -84,7 +84,7 @@ export default function ReviewSchedule({
   return (
     <>
       {editing !== null && videos[editing] && (
-        <StyleEditor video={videos[editing]} index={editing} others={videos.length - 1} kind={kind} clipUrl={clipUrl}
+        <StyleEditor video={videos[editing]} index={editing} siblings={videos.map((x, j) => ({ id: x.id, n: j + 1, phrase: x.phrase })).filter((x) => x.id !== videos[editing].id)} kind={kind} clipUrl={clipUrl}
           subSample={subSample} onClose={() => setEditing(null)} />
       )}
       <section style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>

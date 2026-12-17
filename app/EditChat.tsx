@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSafeTransition } from './useSafeTransition';
-import { loadEditChat, sendEdit, type ChatMessage, type EditKind } from './editchat-actions';
+import { loadEditChat, sendEdit, editTargetStatus, type ChatMessage, type EditKind } from './editchat-actions';
+
+const BUSY = ['queued', 'running', 'rendering'];
 
 const SUGGEST: Record<'broll' | 'talking' | 'animation', string[]> = {
   broll: ['Texto más grande', 'Música más épica', 'Cambia la frase por algo más directo', 'Texto arriba', 'Colores más cálidos', 'Que dure menos'],
@@ -40,7 +42,29 @@ export default function EditChat({ kind, id, title, variant, onClose }: {
 
   useEffect(() => {
     loadEditChat(kind, id).then(setMsgs, () => setMsgs([]));
+    // Si al abrir aún se está montando, se espera a que acabe.
+    editTargetStatus(kind, id).then((st) => { if (st && BUSY.includes(st.status)) setRerendering(true); }, () => {});
   }, [kind, id]);
+
+  // Mientras se vuelve a montar: se mira cada 4 s y, al acabar, se dice cómo ha salido y se puede seguir.
+  useEffect(() => {
+    if (!rerendering) return;
+    let alive = true;
+    const t = setInterval(async () => {
+      const st = await editTargetStatus(kind, id).catch(() => null);
+      if (!alive || !st || BUSY.includes(st.status)) return;
+      setRerendering(false);
+      const ok = st.status !== 'failed';
+      setMsgs((x) => [...(x ?? []), {
+        role: 'assistant',
+        text: ok ? '✓ Ya está montado con los cambios. Dale al play y dime si quieres algo más.'
+          : `✗ No ha salido bien al montarlo${st.error ? ` (${st.error.slice(0, 120)})` : ''}. Pídemelo otra vez y lo vuelvo a intentar.`,
+        changes: null,
+      }]);
+      router.refresh();
+    }, 4000);
+    return () => { alive = false; clearInterval(t); };
+  }, [rerendering, kind, id, router]);
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [msgs, pending]);
 
   function close() {
@@ -100,7 +124,7 @@ export default function EditChat({ kind, id, title, variant, onClose }: {
 
         {rerendering && (
           <p role="status" style={{ margin: 0, fontSize: 13, color: '#8fd0ff' }}>
-            🎬 Lo estoy volviendo a montar. Puedes cerrar: aparece solo cuando esté, y entonces me pides lo siguiente.
+            🎬 Lo estoy volviendo a montar (1-3 min). Te aviso aquí cuando esté y podrás pedirme lo siguiente. Si cierras, aparece solo en la página.
           </p>
         )}
         {(msgs?.length ?? 0) === 0 && (

@@ -105,7 +105,7 @@ export async function animationChat(input: {
     guion: input.script, voz: input.voice, velocidad_voz: input.speed,
     paleta: input.variant.paleta ?? 'neon', subtitulos: input.variant.subtitulos ?? 'karaoke', final: input.variant.final ?? 'bucle', musica: input.variant.musica ?? 'lofi',
   };
-  const user = `${history(input.history)}Ajustes actuales del vídeo:\n${JSON.stringify(current)}\n\nLo que se puede cambiar:\n${opts}\n\nNo se puede: subir imágenes propias ni elegir canciones concretas. Los dibujos se rehacen solos si cambia el guion.\n\nMensaje nuevo del creador: ${input.message}`;
+  const user = `${history(input.history)}Ajustes actuales del vídeo:\n${JSON.stringify(current)}\n\nLo que se puede cambiar:\n${opts}\n\nNo se puede: subir imágenes propias ni elegir canciones concretas. Los dibujos se rehacen solos si cambia el guion. El final del guion es el que tú pongas: si pide quitar el «envíaselo» o el cierre (p. ej. porque es un anuncio), quítalo del guion o cámbialo por la llamada a la acción que pida.\n\nMensaje nuevo del creador: ${input.message}`;
   const out = await structuredCall({ system: COMMON, user, schema: AnimOut, maxTokens: 3000 });
   return { reply: out.respuesta.trim().slice(0, 600), edit: out.cambios as AnimEdit };
 }

@@ -1,7 +1,7 @@
 import 'server-only';
 import { z } from 'zod';
 import { profileForPrompt, type ContentProfile } from '@/lib/profile';
-import { PIECES, SOUND_CATS, normalizePlan, prepareScript, type ScenePlan } from '@/lib/animation';
+import { PIECES, SOUND_CATS, normalizePlan, prepareScript, isAd, type ScenePlan } from '@/lib/animation';
 import { structuredCall } from './client';
 import { normalizeHashtags } from '@/lib/hashtags';
 
@@ -28,6 +28,10 @@ Reglas:
 - No prometas dinero fácil ni resultados garantizados. Datos solo si son de conocimiento general; si no, plantéalos como ejemplo.
 - Los 3 guiones tienen que ser distintos entre sí (ángulo, gancho y mecanismo diferentes).`;
 
+const AD_RULES = `ESTE VÍDEO ES UN ANUNCIO (vende o presenta algo del creador). Cambia el paso 7:
+7. Llamada a la acción del anuncio (≤ 3 s): qué tiene que hacer quien lo ve ahora mismo (comentar una palabra, entrar al link de la bio, reservar plaza…).
+NUNCA acabes con «envíaselo», «compártelo» ni «mándaselo a…»: es un anuncio, no un vídeo para compartir.`;
+
 export async function generateSpeeches(input: {
   profile: ContentProfile;
   topic: string;
@@ -35,7 +39,9 @@ export async function generateSpeeches(input: {
   trends?: string;
   avoid?: string[];
 }): Promise<Speech[]> {
+  const ad = isAd(`${input.topic} ${input.details ?? ''}`);
   const user = [
+    ad ? AD_RULES : '',
     `Perfil del creador:\n${profileForPrompt(input.profile)}`,
     `Tema del vídeo: ${input.topic}`,
     input.details ? `Detalles que quiere el creador (respétalos): ${input.details}` : '',
@@ -76,7 +82,7 @@ Reglas:
 - rotulo: rótulo de sección corto en mayúsculas (2-5 palabras) cuando empieza una idea nueva; vacío si sigue la misma.
 - Colores con significado: rosa = lo malo (horas, coste, trampa), verde = lo bueno (libertad, sistema, activo), amarillo = «TÚ» o lo que hay que mirar.
 - Textos dentro de las piezas: cortos, en MAYÚSCULAS, máx. 3 palabras.
-- La primera frase nunca es «sigue». La última (el CTA de compartir) es «avion».
+- La primera frase nunca es «sigue». Si la última pide compartir o enviar el vídeo, es «avion»; si es otra llamada a la acción (comentar, link de la bio, reservar) o un cierre, usa otra pieza que encaje y NUNCA «avion» ni rótulos de compartir.
 - detalle_json: el detalle de la pieza como JSON en una línea ("{}" si no hace falta).
 - sonido_categoria: una de ${SOUND_CATS.join(', ')}; o vacío. Que el sonido tenga que ver con lo que se ve. Entre un tercio y la mitad de las frases SIN sonido. Nunca la misma categoría dos veces seguidas.
 - ganchos: 3 primeras frases alternativas para el gancho (mismo dato o idea, distinta forma; 4-12 palabras; números en letra).`;

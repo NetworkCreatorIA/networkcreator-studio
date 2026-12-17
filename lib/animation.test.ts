@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { numberToWords, sayNumbers, prepareScript, normalizePlan, animVariants, scriptFor, CTA_DEFAULT } from './animation.ts';
+import { numberToWords, sayNumbers, prepareScript, normalizePlan, animVariants, scriptFor, isAd } from './animation.ts';
 
 test('números en letra', () => {
   assert.equal(numberToWords(9), 'nueve');
@@ -25,13 +25,14 @@ test('prepara el guion: frases cortas, CTA y aviso de longitud', () => {
   const p = prepareScript('¿Sabías que 9 de cada 10 personas cambian horas por dinero toda su vida y nunca se plantean que existe otra forma de ganarse la vida sin depender del reloj? Se llama apalancamiento.');
   assert.ok(p.lines.every((l) => l.split(/\s+/).length <= 12), p.lines.join(' | '));
   assert.match(p.lines[0], /nueve de cada diez/);
-  assert.equal(p.lines.at(-1), CTA_DEFAULT);
-  assert.equal(p.addedCta, true);
+  assert.equal(p.lines.at(-1), 'Se llama apalancamiento.'); // el final no se toca
   assert.deepEqual(p.warnings, []);
   const long = prepareScript(Array.from({ length: 30 }, () => 'Esta es una frase de prueba con nueve palabras.').join('\n'));
   assert.ok(long.warnings.some((w) => /recorta/.test(w)));
   const own = prepareScript('Nueve de cada diez lo hacen mal.\nEnvíaselo a tu socio.');
-  assert.equal(own.addedCta, false);
+  assert.equal(own.lines.at(-1), 'Envíaselo a tu socio.');
+  assert.equal(isAd('Hazme un anuncio para Network marketing'), true);
+  assert.equal(isAd('Por qué ahorrar no te hace rico'), false);
 });
 
 test('plan: una escena por frase, la primera nunca «sigue», sonidos repartidos', () => {

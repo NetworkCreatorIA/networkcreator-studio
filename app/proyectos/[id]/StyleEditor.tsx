@@ -35,11 +35,12 @@ const POS_NAME: Record<PositionKey, string> = { arriba: 'Arriba', centro: 'Centr
 
 /** Hoja para editar lo básico de un vídeo: su frase y los colores del texto. */
 export default function StyleEditor({
-  video, index, others, kind, clipUrl, subSample, onClose,
+  video, index, siblings, kind, clipUrl, subSample, onClose,
 }: {
   video: EditableVideo;
   index: number;
-  others: number;
+  /** Los otros vídeos del proyecto que se pueden editar a la vez (listos y sin programar). */
+  siblings: { id: string; n: number; phrase: string | null }[];
   kind: 'broll' | 'talking';
   clipUrl: string | null;
   subSample: string | null;
@@ -51,7 +52,15 @@ export default function StyleEditor({
   const [ink, setInk] = useState<InkKey>(video.ink);
   const [font, setFont] = useState<FontKey | null>(video.font);
   const [position, setPosition] = useState<PositionKey | 'auto'>(video.positionAuto ? 'auto' : video.position);
-  const [toOthers, setToOthers] = useState(others > 0);
+  const [scope, setScope] = useState<'solo' | 'todos' | 'elegir'>('solo');
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [copyPhrase, setCopyPhrase] = useState(false);
+  const targets = scope === 'todos' ? siblings.map((x) => x.id) : scope === 'elegir' ? siblings.filter((x) => picked.has(x.id)).map((x) => x.id) : [];
+  const togglePick = (id: string) => setPicked((prev) => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
   const [save, setSave] = useState(true);
   const [pending, start] = useSafeTransition();
   const [error, setError] = useState<string | null>(null);
@@ -62,7 +71,7 @@ export default function StyleEditor({
       const r = await editVariant({
         variantId: video.id, phrase, accent, ink, font,
         position: kind === 'broll' && position !== (video.positionAuto ? 'auto' : video.position) ? position : null,
-        applyToOthers: toOthers, saveStyle: save,
+        others: targets, copyPhrase, saveStyle: save,
       });
       if (!r.ok) setError(r.error);
       else {
@@ -144,11 +153,38 @@ export default function StyleEditor({
         </fieldset>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 14 }}>
-          {others > 0 && (
-            <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
-              <input type="checkbox" checked={toOthers} onChange={(e) => setToOthers(e.target.checked)} style={{ width: 20, height: 20, marginTop: 1 }} />
-              <span>Aplicar este estilo a los otros {others} vídeos <span className="muted">(letra y colores; cada uno mantiene su frase, posición, música y movimiento)</span></span>
-            </label>
+          {siblings.length > 0 && (
+            <fieldset style={{ border: 0, margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <legend className="eyebrow" style={{ marginBottom: 10 }}>¿Dónde lo guardo?</legend>
+              <div style={{ display: 'flex', gap: 8 }}>
+                {([['solo', 'Solo este'], ['todos', `Los ${siblings.length + 1}`], ['elegir', 'Elegir cuáles']] as const).map(([k, label]) => (
+                  <button key={k} type="button" className="chip" aria-pressed={scope === k} onClick={() => setScope(k)}
+                    style={{ flex: 1, background: scope === k ? 'rgba(123,92,255,.25)' : undefined, borderColor: scope === k ? '#7b5cff' : undefined }}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {scope === 'elegir' && (
+                <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 220, overflowY: 'auto' }}>
+                  {siblings.map((x) => (
+                    <li key={x.id}>
+                      <label style={{ display: 'flex', gap: 10, alignItems: 'center', fontSize: 13 }}>
+                        <input type="checkbox" checked={picked.has(x.id)} onChange={() => togglePick(x.id)} style={{ width: 20, height: 20, flex: 'none' }} />
+                        <span style={{ fontFamily: 'Space Mono, monospace', color: '#8fd0ff', flex: 'none' }}>#{x.n}</span>
+                        <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{x.phrase?.replace(/\n/g, ' ') ?? 'Vídeo hablando'}</span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {scope !== 'solo' && (
+                <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+                  <input type="checkbox" checked={copyPhrase} onChange={(e) => setCopyPhrase(e.target.checked)} style={{ width: 20, height: 20, marginTop: 1 }} />
+                  <span>Poner también esta {kind === 'talking' ? 'frase de gancho' : 'frase'} en {scope === 'todos' ? 'todos' : 'los elegidos'}{' '}
+                    <span className="muted">(si no, cada uno mantiene la suya y solo se copian letra y colores)</span></span>
+                </label>
+              )}
+            </fieldset>
           )}
           <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
             <input type="checkbox" checked={save} onChange={(e) => setSave(e.target.checked)} style={{ width: 20, height: 20, marginTop: 1 }} />
@@ -157,8 +193,8 @@ export default function StyleEditor({
         </div>
 
         {error && <p role="alert" style={{ margin: 0, fontSize: 13, color: '#ff8a8a' }}>{error}</p>}
-        <button type="button" className="btn btn-primary" disabled={pending || phrase.trim().length < 3} onClick={submit} style={{ minHeight: 52, fontSize: 16 }}>
-          {pending ? 'Guardando…' : toOthers ? `Guardar y montar ${others + 1} vídeos` : 'Guardar y montar este vídeo'}
+        <button type="button" className="btn btn-primary" disabled={pending || phrase.trim().length < 3 || (scope === 'elegir' && targets.length === 0)} onClick={submit} style={{ minHeight: 52, fontSize: 16 }}>
+          {pending ? 'Guardando…' : targets.length ? `Guardar y montar ${targets.length + 1} vídeos` : 'Guardar y montar este vídeo'}
         </button>
         <p className="muted" style={{ margin: 0, fontSize: 12 }}>Se vuelven a montar con tus cambios en 1 o 2 minutos. Mientras, puedes seguir mirando.</p>
       </div>

@@ -103,7 +103,7 @@ export function ScriptEditor({ id, speeches, voices, voice: initialVoice }: {
         {prepared.warnings.map((w) => <p key={w} style={{ margin: 0, fontSize: 13, color: '#ffd28a' }}>⚠ {w}</p>)}
         {changed && (
           <details>
-            <summary className="muted" style={{ fontSize: 13, cursor: 'pointer' }}>Así lo leerá la voz (frases cortas, números en letra{prepared.addedCta ? ', con cierre para compartir' : ''})</summary>
+            <summary className="muted" style={{ fontSize: 13, cursor: 'pointer' }}>Así lo leerá la voz (frases cortas, números en letra)</summary>
             <ol style={{ margin: '8px 0 0', paddingLeft: 20, fontSize: 14, display: 'flex', flexDirection: 'column', gap: 2 }}>
               {prepared.lines.map((l, i) => <li key={i}>{l}</li>)}
             </ol>

@@ -11,6 +11,11 @@ export const MIN_LINE_WORDS = 4;
 export const MAX_LINE_WORDS = 12;
 export const CTA_DEFAULT = 'Envíaselo a alguien que lo necesite.';
 
+/** ¿El vídeo es un anuncio (vender algo)? Entonces el final es la llamada a la acción del anuncio, no «envíaselo». */
+export function isAd(text: string | null | undefined): boolean {
+  return /\b(anuncio|anunciar|publicidad|publicitari|promo(ci[oó]n|cionar)?|vender|venta|oferta|descuento|lanzamiento|inscr[ií]bete|plazas)\b/i.test(String(text ?? ''));
+}
+
 const UNITS = ['cero', 'uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez', 'once', 'doce', 'trece',
   'catorce', 'quince', 'dieciséis', 'diecisiete', 'dieciocho', 'diecinueve', 'veinte', 'veintiuno', 'veintidós', 'veintitrés',
   'veinticuatro', 'veinticinco', 'veintiséis', 'veintisiete', 'veintiocho', 'veintinueve'];
@@ -86,13 +91,13 @@ export type PreparedScript = {
   words: number;
   seconds: number;
   warnings: string[];
-  addedCta: boolean;
 };
 
 /**
  * Prepara el texto del usuario para la voz sin cambiarle el sentido (Kit 03 §2):
- * frases de 4-12 palabras, una por línea; números como se dicen; CTA de compartir si
- * no lo hay; aviso si pasa de ~75 s o si no empieza con gancho.
+ * frases de 4-12 palabras, una por línea; números como se dicen; aviso si pasa de ~75 s
+ * o si no empieza con gancho. El final no se toca: el CTA lo decide el guion (un anuncio
+ * no acaba con «envíaselo»).
  */
 export function prepareScript(raw: string): PreparedScript {
   const clean = String(raw ?? '')
@@ -115,19 +120,13 @@ export function prepareScript(raw: string): PreparedScript {
   }
   lines = merged.slice(0, 79);
   const warnings: string[] = [];
-  let addedCta = false;
-  const last = (lines[lines.length - 1] ?? '').toLowerCase();
-  if (lines.length && !/(env[ií]a|comp[aá]rt|m[aá]nda|gu[aá]rda|p[aá]sa(se)?lo)/.test(last)) {
-    lines.push(CTA_DEFAULT);
-    addedCta = true;
-  }
   const first = lines[0] ?? '';
   if (first && !/[?¿]|\b(nueve|diez|cien|mil|millón|millones|por ciento|de cada|sabías|nadie|todos|nunca|deja)\b/i.test(first)) {
     warnings.push('La primera frase no parece un gancho: empieza con un dato o una pregunta.');
   }
   const words = lines.reduce((n, l) => n + wordsOf(l).length, 0);
   if (words > MAX_WORDS) warnings.push(`Son ${words} palabras (~${Math.round(words / WORDS_PER_S)} s): recorta hasta ~${MAX_WORDS} para no pasar de 75 s.`);
-  return { lines, words, seconds: Math.round(words / WORDS_PER_S), warnings, addedCta };
+  return { lines, words, seconds: Math.round(words / WORDS_PER_S), warnings };
 }
 
 // --- Piezas (Kit 03 §4) y sonidos ---------------------------------------------------

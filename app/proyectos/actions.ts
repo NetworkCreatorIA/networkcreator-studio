@@ -131,8 +131,13 @@ export type EditInput = {
    * 'auto': que la elija el worker donde mejor se lee; null: no se toca.
    */
   position: PositionKey | 'auto' | null;
-  /** Aplicar letra y colores a los demás vídeos del proyecto aún sin programar. */
-  applyToOthers: boolean;
+  /**
+   * A qué otros vídeos del proyecto (listos y sin programar) se copia el cambio:
+   * [] = solo este. Se copian letra y colores; la frase, solo con copyPhrase.
+   */
+  others: string[];
+  /** Copiar también la frase (y su palabra destacada) a esos vídeos. */
+  copyPhrase: boolean;
   /** Guardar letra y colores como "Mi estilo" para los proyectos nuevos. */
   saveStyle: boolean;
 };
@@ -183,7 +188,9 @@ export async function editVariant(input: EditInput): Promise<ActionResult> {
   const { error: e1 } = await admin.from('studio_variants').update({ params: mine, status: 'queued' }).eq('id', v.id).eq('user_id', userId).eq('status', 'ready');
   if (e1) return { ok: false, error: 'No se ha podido guardar. Prueba otra vez.' };
 
-  if (input.applyToOthers) {
+  const otherIds = [...new Set((Array.isArray(input.others) ? input.others : []).filter((x) => typeof x === 'string' && UUID.test(x) && x !== v.id))].slice(0, 40);
+  if (otherIds.length) {
+    // Solo vídeos de este proyecto, listos y sin programar (el resto se ignora).
     const { data: others } = await admin
       .from('studio_variants')
       .select('id, params')
@@ -191,12 +198,12 @@ export async function editVariant(input: EditInput): Promise<ActionResult> {
       .eq('clip_id', v.clip_id)
       .eq('status', 'ready')
       .is('scheduled_for', null)
-      .neq('id', v.id)
-      .limit(40);
+      .in('id', otherIds);
+    const text = input.copyPhrase ? { phrase, keyword: mine.keyword, edited: true } : {};
     for (const o of others ?? []) {
       const { data } = await admin
         .from('studio_variants')
-        .update({ params: { ...((o.params ?? {}) as Record<string, unknown>), ...colors }, status: 'queued' })
+        .update({ params: { ...((o.params ?? {}) as Record<string, unknown>), ...colors, ...text }, status: 'queued' })
         .eq('id', o.id)
         .eq('user_id', userId)
         .eq('status', 'ready')

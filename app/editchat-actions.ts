@@ -13,6 +13,10 @@ export type EditKind = 'variant' | 'animation';
 export type ChatMessage = { role: 'user' | 'assistant'; text: string; changes: string[] | null };
 type SendResult = { ok: true; reply: string; changes: string[]; count: number } | { ok: false; error: string };
 
+/** ¿La IA ha pedido algún cambio? (si lo pidió y no ha cambiado nada, no se puede decir «hecho»). */
+const proposed = (e: object) => Object.entries(e).some(([k, v]) => k !== 'a_todas' && v !== null && v !== undefined);
+const NOTHING = 'No he cambiado nada: o ya estaba así, o eso no lo puedo hacer aquí. Dímelo de otra forma (por ejemplo, qué frase quitar o qué poner) y lo intento.';
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EDITABLE_ANIM = ['ready', 'approved', 'failed'];
 
@@ -28,6 +32,17 @@ export async function loadEditChat(kind: EditKind, id: string): Promise<ChatMess
     .order('created_at', { ascending: true })
     .limit(60);
   return (data ?? []) as ChatMessage[];
+}
+
+/** Cómo va el vídeo que se está volviendo a montar (el chat lo mira cada pocos segundos). */
+export async function editTargetStatus(kind: EditKind, id: string): Promise<{ status: string; error: string | null } | null> {
+  if (!UUID.test(id)) return null;
+  const { supabase } = await requireUser();
+  const { data } = kind === 'variant'
+    ? await supabase.from('studio_variants').select('status').eq('id', id).maybeSingle()
+    : await supabase.from('studio_animations').select('status, error').eq('id', id).maybeSingle();
+  if (!data) return null;
+  return { status: data.status as string, error: ((data as { error?: string | null }).error ?? null) };
 }
 
 /** Un mensaje del creador → la IA decide los cambios → se vuelve a montar el vídeo. */
@@ -85,7 +100,7 @@ async function editVariantByChat(userId: string, id: string, message: string, hi
 
   const ai = await variantChat({ kind, montage: Boolean(clip?.is_montage), params, history, message });
   const { params: next, changed } = applyVariantEdit(params, ai.edit, kind, { montage: Boolean(clip?.is_montage) });
-  if (!changed.length) return { ok: true, reply: ai.reply, changes: [], count: 0 };
+  if (!changed.length) return { ok: true, reply: proposed(ai.edit) ? NOTHING : ai.reply, changes: [], count: 0 };
 
   const ids: string[] = [];
   const { data: upd } = await admin.from('studio_variants').update({ params: next, status: 'queued' })
@@ -135,13 +150,14 @@ async function editAnimationByChat(
   const state = { script: an.script as string[], voice: an.voice as string, speed: Number(an.speed) || 1.05, variant: (an.variant ?? {}) as Record<string, unknown> };
   const ai = await animationChat({ ...state, voices, history, message });
   const { state: next, changed, newVoice, newPlan } = applyAnimEdit(state, ai.edit, (v) => voices.some((x) => x.id === v));
-  if (!changed.length) return { ok: true, reply: ai.reply, changes: [], count: 0 };
+  if (!changed.length) return { ok: true, reply: proposed(ai.edit) ? NOTHING : ai.reply, changes: [], count: 0 };
 
   let plan = an.plan;
   if (newPlan) {
     const prepared = prepareScript(next.script.join('\n'));
     if (prepared.lines.length < 3) return { ok: true, reply: 'El guion se queda muy corto (mínimo 3 frases). Dime qué quieres que diga.', changes: [], count: 0 };
     if (prepared.words > MAX_WORDS + 40) return { ok: true, reply: `Así serían ${prepared.words} palabras, demasiado largo. Dime qué quito.`, changes: [], count: 0 };
+    if (prepared.lines.join('\n') === state.script.join('\n')) return { ok: true, reply: NOTHING, changes: [], count: 0 };
     next.script = prepared.lines;
     plan = await planAnimation(prepared.lines);
   }
