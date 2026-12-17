@@ -17,6 +17,7 @@ import { brollAss, talkingAss, talkingHookLayout, zoomExpr, zoomWindows, lookFor
 import { clipZones, choosePosition, stillFrames } from './placement.mjs';
 import { clipFaces } from './faces.mjs';
 import { planSfx, sfxFiles } from './sfx.mjs';
+import { checkAudio } from './audiocheck.mjs';
 import { sceneTheme } from './scenes.mjs';
 import { planScenes, cleanIdea } from '../lib/scenes.ts';
 import { createMusicPicker, musicStartFor } from './music.mjs';
@@ -117,7 +118,9 @@ async function renderJob({ variant_id }) {
       await writeFile(input, Buffer.from(await dl.data.arrayBuffer()));
     }
 
-    const music = trend ? null : clip.kind === 'broll' || p.music ? await pickMusic(p.music || 'energetica') : null;
+    // Hablado sin audio en tendencia: siempre con música suave debajo (kit: en el formato B la música
+    // no se quita; sin ella las pausas de la voz son huecos que revisar_audio no deja pasar).
+    const music = trend ? null : await pickMusic(p.music || (clip.kind === 'talking' ? 'chill' : 'energetica'));
     const output = path.join(dir, 'out.mp4');
 
     // Vídeos hablando: se transcribe una vez por clip y se guarda. Con las
@@ -273,6 +276,19 @@ async function renderJob({ variant_id }) {
       input, output, kind: clip.kind, music, color: p.color, pace: p.pace, textAss, overlays, segments, musicStartS, musicGainDb,
       zoom, startFrac: mixed ? 0 : look.startFrac, band, maxOutS, sfx, scenes, sceneLook, report, blurAt, endCard, muted,
     });
+    // Control de audio del kit (revisar_audio): con alguna ✗ el vídeo no se entrega. El trabajo
+    // se reintenta (otra pista de música al azar) y, si sigue fallando, la variante queda fallida.
+    const qc = await checkAudio(output, {
+      music: music ? { file: music, startS: musicStartS } : null,
+      voice: clip.kind === 'talking',
+      muted,
+      gaps: !(trend && clip.kind === 'talking'),
+    });
+    if (!qc.ok) {
+      await supabase.from('studio_variants').update({ params: { ...p, qc: { ok: false, problems: qc.problems } } }).eq('id', variant.id);
+      throw new Error(`Control de audio: ${qc.problems.map((x) => `✗ ${x}`).join(' · ')}`);
+    }
+
     // ¿Cayó el cambio de escena en el golpe? (si el vídeo es más corto que drop_s, no)
     const dropDone = dropS && report.outS > dropS + 0.2
       ? (mixed?.dropCutS ? 'corte' : report.blurAt?.some((t) => Math.abs(t - dropS) < 0.05) ? 'desenfoque' : null)
@@ -293,6 +309,7 @@ async function renderJob({ variant_id }) {
       ...(blurAt.length ? { blurs: blurAt.length } : {}),
       ...(dropDone ? { drop_scene: { at: dropS, how: dropDone } } : {}),
       ...(trend ? { trend_mix: muted ? 'mudo' : 'voz' } : {}),
+      qc: { ok: true, lufs: Number.isFinite(qc.I) ? qc.I : null, tp: Number.isFinite(qc.tp) ? qc.tp : null },
       ...(mixed ? { edit: { mode: mixed.mode, takes: mixed.segments.length, transitions: mixed.transitions.filter((t) => t[0] !== 'cut').map((t) => t[0]) } } : {}),
     };
     const done = { status: 'ready', output_path: outPath, ...(Object.keys(extra).length ? { params: { ...p, ...extra } } : {}) };

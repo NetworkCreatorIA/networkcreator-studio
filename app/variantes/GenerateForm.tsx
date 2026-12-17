@@ -47,7 +47,6 @@ export default function GenerateForm(props: {
   const [music, setMusic] = useState<MusicStyle[]>([...MUSIC_STYLES]);
   const [paces, setPaces] = useState<Pace[]>([...PACES]);
   const [subs, setSubs] = useState<SubStyle[]>([...SUB_STYLES]);
-  const [talkingMusic, setTalkingMusic] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
   const broll = props.kind === 'broll';
@@ -55,7 +54,7 @@ export default function GenerateForm(props: {
   const submit = () =>
     start(async () => {
       setMsg(null);
-      const r = await generateVariants({ clipId: props.clipId, description, formats, colors, music, paces, subs, talkingMusic });
+      const r = await generateVariants({ clipId: props.clipId, description, formats, colors, music, paces, subs, talkingMusic: true });
       setMsg(r.ok ? { ok: true, text: `${r.created} variantes en cola. Se renderizan solas.` } : { ok: false, text: r.error });
     });
 
@@ -88,13 +87,12 @@ export default function GenerateForm(props: {
       ) : (
         <>
         <Chips label="Subtítulos" all={SUB_STYLES} value={subs} onChange={setSubs} names={SUBS_LABEL} />
-        <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 14 }}>
-          <input type="checkbox" checked={talkingMusic} onChange={(e) => setTalkingMusic(e.target.checked)} />
-          Música de fondo (baja cuando hablas)
-        </label>
+        <span className="muted" style={{ fontSize: 13 }}>
+          Música de fondo suave, que baja cuando hablas (la mitad de los vídeos, si hay audio en tendencia, van solo con tu voz).
+        </span>
         </>
       )}
-      {talkingMusic && !broll && <Chips label="Música" all={MUSIC_STYLES} value={music} onChange={setMusic} names={MUSIC_LABEL} />}
+      {!broll && <Chips label="Música" all={MUSIC_STYLES} value={music} onChange={setMusic} names={MUSIC_LABEL} />}
 
       <button type="button" className="btn btn-primary" disabled={pending || !props.hasPlan || !props.profileComplete} onClick={submit}>
         {pending ? 'Generando…' : 'Generar 10 variantes'}

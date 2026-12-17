@@ -231,7 +231,7 @@ export function buildRenderArgs({
     graph.push(
       `[${srcA}]${VOICE_CHAIN},aformat=channel_layouts=stereo${pad},asplit=2[voz1][voz2]`,
       `${musicChain(0.6)},volume=${(+musicGainDb).toFixed(2)}dB[m]`, // ~12 dB por debajo de la voz
-      '[m][voz1]sidechaincompress=threshold=0.02:ratio=4:attack=40:release=450[mduck]', // ~7 dB menos al hablar
+      '[m][voz1]sidechaincompress=threshold=0.05:ratio=3:attack=40:release=250[mduck]', // baja al hablar y vuelve rápido en las pausas (kit: mezclar.py)
       `[voz2][mduck]amix=inputs=2:duration=first:normalize=0[${A}]`
     );
   } else {
@@ -294,6 +294,7 @@ export async function probe(file) {
   const audio = j.streams.find((s) => s.codec_type === 'audio');
   return {
     durationS: Number(j.format.duration),
+    videoS: video?.duration ? Number(video.duration) : null,
     width: video?.width ?? null,
     height: video?.height ?? null,
     hasAudio: Boolean(audio),
@@ -322,10 +323,13 @@ export async function masterAudio(input, output) {
     await run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-i', input, '-c', 'copy', '-movflags', '+faststart', output]);
     return null;
   }
+  // loudnorm alarga el audio un poco: se recorta a lo que dura el vídeo (revisar_audio: ± 0,05 s).
+  const { videoS } = await probe(input);
   const af =
     `loudnorm=I=${MASTER.lufs}:TP=${MASTER.truePeak}:LRA=${MASTER.lra}` +
     `:measured_I=${m.input_i}:measured_TP=${m.input_tp}:measured_LRA=${m.input_lra}` +
-    `:measured_thresh=${m.input_thresh}:offset=${m.target_offset}:linear=true`;
+    `:measured_thresh=${m.input_thresh}:offset=${m.target_offset}:linear=true` +
+    (videoS > 0 ? `,atrim=0:${videoS}` : '');
   await run('ffmpeg', [
     '-hide_banner', '-loglevel', 'error', '-y', '-i', input,
     '-map', '0:v', '-map', '0:a', '-c:v', 'copy', '-af', af,

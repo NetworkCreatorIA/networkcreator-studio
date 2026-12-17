@@ -139,7 +139,7 @@ async function createVariants(supabase: Supa, userId: string, input: GenerateInp
       music: only(input.music, MUSIC_STYLES),
       paces: only(input.paces, PACES),
       subs: only(input.subs, SUB_STYLES),
-      talkingMusic: Boolean(input.talkingMusic),
+      talkingMusic: true, // kit: en los hablados la música no se quita (revisar_audio no deja huecos)
     });
 
     // Sin música en la librería los vídeos de fondo fallarían: mejor avisar ya.
