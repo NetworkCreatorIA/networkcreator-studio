@@ -69,4 +69,6 @@ test('golpe de la música en el segundo X del vídeo: empieza para que su golpe 
   assert.equal(dropMusicStart(rms, 3, 8), 7); // golpe en el 10 → empieza en el 7
   assert.equal(dropMusicStart(rms, 12, 8), null); // no da para tanto
   assert.equal(dropMusicStart(Array(60).fill(0.3), 3, 8), null); // sin golpe claro
+  // Antes del golpe, casi silencio: sería un hueco (revisar_audio) → no se usa.
+  assert.equal(dropMusicStart([...Array(20).fill(0.005), ...Array(40).fill(0.4)], 3, 8), null);
 });

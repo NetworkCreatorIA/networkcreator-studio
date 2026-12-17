@@ -126,7 +126,8 @@ async function renderJob({ variant_id }) {
 
     // Hablado sin audio en tendencia: siempre con música suave debajo (kit: en el formato B la música
     // no se quita; sin ella las pausas de la voz son huecos que revisar_audio no deja pasar).
-    const music = trend ? null : await pickMusic(p.music || (clip.kind === 'talking' ? 'chill' : 'energetica'));
+    const musicStyle = p.music || (clip.kind === 'talking' ? 'chill' : 'energetica');
+    let music = trend ? null : await pickMusic(musicStyle);
     const output = path.join(dir, 'out.mp4');
 
     // Vídeos hablando: se transcribe una vez por clip y se guarda. Con las
@@ -259,27 +260,25 @@ async function renderJob({ variant_id }) {
     let musicDropDone = false;
     let musicGainDb = -12;
     let voiceLufs = null;
-    if (music) {
-      if (clip.kind === 'talking') {
-        const [voice, track] = await Promise.all([measureLoudness(input).catch(() => null), trackLoudness(music)]);
-        voiceLufs = Number(voice?.input_i);
-        musicGainDb = musicGainFor(voiceLufs, track);
-      }
-      const speed = clip.kind === 'broll' ? PACE_SPEED[p.pace] ?? 1 : 1;
-      const need = segments ? totalLength(segments) : durationS / speed;
+    const speedM = clip.kind === 'broll' ? PACE_SPEED[p.pace] ?? 1 : 1;
+    const need = segments ? totalLength(segments) : durationS / speedM;
+    if (clip.kind === 'talking' && music) voiceLufs = Number((await measureLoudness(input).catch(() => null))?.input_i);
+    const setupMusic = async (useDrop) => {
+      musicDropDone = false;
+      if (clip.kind === 'talking') musicGainDb = musicGainFor(voiceLufs, await trackLoudness(music));
       musicStartS = await musicStartFor(music, need + 2);
-      // Patrón: el golpe de la música en el segundo X del vídeo (si la pista tiene un golpe claro).
-      if (Number(pat.music_drop_s) > 0) {
-        const delay = clip.kind === 'talking' ? Number(pat.music_in_s) || 0 : 0;
-        const at = await musicDropStartFor(music, Number(pat.music_drop_s) - delay, need - delay + 1);
+      // Patrón: el golpe de la música en el segundo X del vídeo (si la pista tiene un golpe claro y sin huecos).
+      if (useDrop && Number(pat.music_drop_s) > 0) {
+        const at = await musicDropStartFor(music, Number(pat.music_drop_s), need + 1);
         if (at !== null) { musicStartS = at; musicDropDone = true; }
       }
-    }
+    };
+    if (music) await setupMusic(true);
 
     // Efectos de sonido (solo dentro del render; ver sfx.mjs).
     const h = hashOf(variant.id) >>> 9;
     const textLayout = p.phrase ? effectiveLayout(p.phrase, clip.kind === 'talking' ? talkingHookLayout(look.layout) : look.layout) : null;
-    let refLufs = NaN;
+    let refLufs = NaN; // las sfx leen su valor al renderizar (cambia si se cambia de pista)
     if (clip.kind === 'broll' && music) refLufs = await trackLoudness(music);
     if (clip.kind === 'talking') refLufs = voiceLufs ?? Number((await measureLoudness(input).catch(() => null))?.input_i);
     const sfx = muted ? null : (outS, shown = []) => sfxFiles(
@@ -287,20 +286,28 @@ async function renderJob({ variant_id }) {
       { ref: clip.kind === 'talking' ? 'voz' : 'musica', refLufs, h }
     );
 
+    // Control de audio del kit (revisar_audio): con alguna ✗ el vídeo no se entrega.
+    // Si lo que falla es la música (huecos), se prueba otra pista/tramo hasta 2 veces más;
+    // si sigue fallando, el trabajo se reintenta y al final la variante queda fallida.
     const report = {};
-    await renderVariant({
-      input, output, kind: clip.kind, music, color: p.color, pace: p.pace, textAss, overlays, segments, musicStartS, musicGainDb,
-      zoom, startFrac: mixed ? 0 : look.startFrac, band, maxOutS, sfx, scenes, sceneLook, report, blurAt, endCard, muted,
-      musicDelayS: music && clip.kind === 'talking' ? Number(pat.music_in_s) || 0 : 0,
-    });
-    // Control de audio del kit (revisar_audio): con alguna ✗ el vídeo no se entrega. El trabajo
-    // se reintenta (otra pista de música al azar) y, si sigue fallando, la variante queda fallida.
-    const qc = await checkAudio(output, {
-      music: music ? { file: music, startS: musicStartS } : null,
-      voice: clip.kind === 'talking',
-      muted,
-      gaps: !(trend && clip.kind === 'talking'),
-    });
+    let qc = null;
+    for (let tryN = 0; tryN < 3; tryN++) {
+      await renderVariant({
+        input, output, kind: clip.kind, music, color: p.color, pace: p.pace, textAss, overlays, segments, musicStartS, musicGainDb,
+        zoom, startFrac: mixed ? 0 : look.startFrac, band, maxOutS, sfx, scenes, sceneLook, report, blurAt, endCard, muted,
+      });
+      qc = await checkAudio(output, {
+        music: music ? { file: music, startS: musicStartS } : null,
+        voice: clip.kind === 'talking',
+        muted,
+        gaps: !(trend && clip.kind === 'talking'),
+      });
+      if (qc.ok || !music || !qc.problems.every((x) => /música tiene huecos|el audio se cae/.test(x))) break;
+      console.error(`[variante ${variant.id}] audio ✗ (${qc.problems.join(' | ')}): otra pista`);
+      music = await pickMusic(musicStyle);
+      if (clip.kind === 'broll') refLufs = await trackLoudness(music);
+      await setupMusic(false);
+    }
     if (!qc.ok) {
       await supabase.from('studio_variants').update({ params: { ...p, qc: { ok: false, problems: qc.problems } } }).eq('id', variant.id);
       throw new Error(`Control de audio: ${qc.problems.map((x) => `✗ ${x}`).join(' · ')}`);

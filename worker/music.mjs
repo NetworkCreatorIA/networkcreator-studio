@@ -97,15 +97,24 @@ export function bestMusicStart(rms, needS, stepS = ENERGY_STEP_S) {
  * salto de energía: el segundo siguiente frente al anterior) y devuelve desde dónde empezar
  * para que caiga en dropS. null si la pista no da para ello. Puro.
  */
+export const MIN_MUSIC_RMS = 0.03; // ≈ −30 dBFS: margen sobre el −35 de revisar_audio (música sin huecos)
+
 export function dropMusicStart(rms, dropS, needS, stepS = ENERGY_STEP_S) {
   const total = rms.length * stepS;
   const w = Math.max(1, Math.round(1 / stepS));
+  // El tramo que suena no puede tener huecos (lo de antes del golpe suele ser flojo).
+  const quiet = (from, len) => {
+    const a = Math.floor(from / stepS);
+    const b = Math.min(rms.length, Math.ceil((from + len) / stepS));
+    for (let k = a; k < b; k++) if (rms[k] < MIN_MUSIC_RMS) return true;
+    return false;
+  };
   let best = null;
   let bestJump = 0;
   for (let i = w; i + w <= rms.length; i++) {
     const t = i * stepS;
     const start = t - dropS;
-    if (start < 0 || start + needS > total - 0.5) continue;
+    if (start < 0 || start + needS > total - 0.5 || quiet(start, needS)) continue;
     let before = 0;
     let after = 0;
     for (let k = 0; k < w; k++) { before += rms[i - 1 - k]; after += rms[i + k]; }
