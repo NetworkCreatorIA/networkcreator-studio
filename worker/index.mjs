@@ -27,7 +27,8 @@ import { assembleTakes, middleWindow, planCutList, buildSequence } from './takes
 import { freeVoiceover, elevenVoiceover, cloneVoice, toM4a } from './voice.mjs';
 import { isFreeVoice, isOwnVoice, OWN_PREFIX, badLines } from '../lib/voices.ts';
 import { barTimes } from '../lib/trends.ts';
-import { boardHtml, renderBoard } from './board.mjs';
+import { boardHtml, renderBoard, realScenes } from './board.mjs';
+import { resolveReal } from './stock.mjs';
 import { mixAnimation, animSfx, animMusicGain } from './animmix.mjs';
 import { igLoop } from './igpublish.mjs';
 import { cutStats, parseSceneTimes, REF_MAX_S, REF_FRAMES } from '../lib/reference.ts';
@@ -639,7 +640,14 @@ async function renderAnimationJob({ animation_id }) {
     const timings = vo.timings;
 
     // 2. Tablero.
-    const board = boardHtml(an.plan, timings, { paleta: v.paleta, subtitulos: v.subtitulos, final: v.final });
+    // Escenas reales (vídeo/foto de Pexels o imagen generada): solo dentro de esta carpeta temporal.
+    const wanted = realScenes(an.plan, timings);
+    let reales = {};
+    if (wanted.length) {
+      progress(12, 'Buscando imágenes reales');
+      reales = await resolveReal(wanted, { dir }).catch((e) => (console.warn('[escena]', e?.message ?? e), {}));
+    }
+    const board = boardHtml(an.plan, timings, { paleta: v.paleta, subtitulos: v.subtitulos, final: v.final, reales });
     progress(15, 'Dibujando las escenas');
     const video = await renderBoard(board, { dir, onProgress: (f) => progress(15 + f * 65, 'Dibujando las escenas') });
     progress(85, 'Mezclando voz, música y sonidos');

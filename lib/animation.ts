@@ -146,6 +146,7 @@ export const PIECES = {
   avion: 'compartir, enviar (el CTA): avión de papel y pill. detalle: { texto }',
   lista: 'pasos o varias cosas: pills que entran una a una. detalle: { items: [≤ 4 textos cortos], color }',
   versus: 'dos opciones frente a frente: dos tarjetas con VS. detalle: { izq, der }',
+  escena: 'algo que se VE en el mundo real (un oficio haciéndose, un deporte, un lugar, un evento con gente, un producto): vídeo real a pantalla completa con los subtítulos encima. detalle: { buscar (en INGLÉS, 2-5 palabras, lo que sale en el plano: "barber fade haircut"), prompt (en INGLÉS, una frase describiendo la foto por si no hay vídeo), etiqueta (opcional, ≤ 3 palabras) }',
   sigue: 'la misma pieza de la frase anterior continúa (se transforma). Usa accion: "parar" | "resaltar" | "subir"',
 } as const;
 export type Piece = keyof typeof PIECES;
@@ -170,6 +171,16 @@ export type ScenePlan = { escenas: Scene[]; ganchos?: string[] };
 
 const clip = (s: unknown, n: number) => String(s ?? '').replace(/[<>]/g, '').trim().slice(0, n);
 
+/** Máximo de escenas reales por vídeo (cada una es una búsqueda y, si no hay, una imagen generada). */
+export const MAX_REAL_SCENES = 6;
+
+/** Detalle de una «escena» real: búsqueda y prompt en inglés, sin caracteres raros. */
+function realDetail(d: unknown): Record<string, unknown> {
+  const o = d && typeof d === 'object' ? (d as Record<string, unknown>) : {};
+  const plain = (x: unknown, n: number) => String(x ?? '').replace(/[^\p{L}\p{N} ,.'-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
+  return { ...o, buscar: plain(o.buscar, 60), prompt: plain(o.prompt || o.buscar, 300), etiqueta: o.etiqueta ? plain(o.etiqueta, 30) : undefined };
+}
+
 /**
  * Limpia el plan de la IA: una escena por frase (las que falten → «sigue»), piezas
  * válidas, la primera no puede ser «sigue», sonidos solo de la lista y como mucho
@@ -189,7 +200,7 @@ export function normalizePlan(plan: Partial<ScenePlan> | null | undefined, lines
       pieza,
       accion: s.accion ? clip(s.accion, 30) : undefined,
       en_palabra: s.en_palabra ? clip(s.en_palabra, 40) : undefined,
-      detalle: s.detalle && typeof s.detalle === 'object' ? s.detalle : {},
+      detalle: pieza === 'escena' ? realDetail(s.detalle) : s.detalle && typeof s.detalle === 'object' ? s.detalle : {},
       sonido: cat ? { categoria: cat, en_palabra: s.sonido?.en_palabra ? clip(s.sonido.en_palabra, 40) : undefined } : null,
     });
   }
@@ -197,6 +208,14 @@ export function normalizePlan(plan: Partial<ScenePlan> | null | undefined, lines
     const got = byLine.get(i + 1);
     if (got) return got;
     return { frase: i + 1, clave: '', pieza: 'sigue', accion: 'resaltar', detalle: {}, sonido: null };
+  });
+  // Escenas reales: con búsqueda y como mucho MAX_REAL_SCENES (las demás, titular).
+  let reales = 0;
+  escenas.forEach((sc, i) => {
+    if (sc.pieza !== 'escena') return;
+    if (!sc.detalle?.buscar || ++reales > MAX_REAL_SCENES) {
+      escenas[i] = { ...sc, pieza: 'titular', detalle: { texto: String(sc.detalle?.etiqueta || sc.clave || lines[i].split(/\s+/).slice(0, 3).join(' ')) } };
+    }
   });
   if (escenas[0].pieza === 'sigue') escenas[0] = { ...escenas[0], pieza: 'titular', detalle: { texto: lines[0].split(/\s+/).slice(0, 3).join(' ') } };
   // Como mucho la mitad con sonido, quitando repartido (no todos los del final).

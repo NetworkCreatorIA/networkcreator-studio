@@ -293,12 +293,51 @@ function pieceBuilders(P) {
 // --- Página -----------------------------------------------------------------------
 
 /**
+ * Grupos del tablero: una pieza y las frases «sigue» que la continúan, con su tramo
+ * [t0, end] en segundos. Lo usan el tablero y el worker (para saber cuánto dura cada
+ * escena real).
+ */
+export function boardGroups(plan, timings) {
+  const lines = timings.lines;
+  const D = r3(Number(timings.duration) || (lines.at(-1)?.e ?? 1) + 1);
+  const groups = [];
+  for (const sc of plan.escenas) {
+    const li = sc.frase - 1;
+    if (!lines[li]) continue;
+    if (sc.pieza === 'sigue' && groups.length) groups.at(-1).scenes.push(sc);
+    else groups.push({ scenes: [sc] });
+  }
+  groups.forEach((g, gi) => {
+    const li = g.scenes[0].frase - 1;
+    g.t0 = gi === 0 ? -0.35 : lines[li].s - 0.15;
+    const next = groups[gi + 1];
+    g.end = next ? lines[next.scenes[0].frase - 1].s - 0.15 : D;
+  });
+  return groups;
+}
+
+/** Escenas reales que pide el plan: { gi, buscar, prompt, dur } (dur en segundos). */
+export function realScenes(plan, timings) {
+  return boardGroups(plan, timings)
+    .map((g, gi) => ({ g, gi }))
+    .filter(({ g }) => g.scenes[0].pieza === 'escena' && g.scenes[0].detalle?.buscar)
+    .map(({ g, gi }) => ({
+      gi,
+      buscar: String(g.scenes[0].detalle.buscar),
+      prompt: String(g.scenes[0].detalle.prompt || g.scenes[0].detalle.buscar),
+      dur: r3(Math.max(0.5, g.end - Math.max(0, g.t0)) + 0.2),
+    }));
+}
+
+/**
  * HTML del tablero. plan: lib/animation.ts ScenePlan (normalizado); timings: los de
  * la voz { duration, lines: [{ s, e, words: [{ w, s, e }] }] }.
- * opts: { paleta, subtitulos: 'karaoke'|'palabra', final: 'bucle'|'frase' }.
+ * opts: { paleta, subtitulos: 'karaoke'|'palabra', final: 'bucle'|'frase', reales }.
+ * reales: { [grupo]: { kind: 'video', base, frames } | { kind: 'img', src } } (rutas relativas
+ * a la carpeta del render; los resuelve stock.mjs). Sin entrada, la «escena» es un titular.
  * Devuelve { html, duration, events } (events = momentos con sonido pedido).
  */
-export function boardHtml(plan, timings, { paleta = 'neon', subtitulos = 'karaoke', final = 'bucle' } = {}) {
+export function boardHtml(plan, timings, { paleta = 'neon', subtitulos = 'karaoke', final = 'bucle', reales = {} } = {}) {
   const P = PALETTES[paleta] ?? PALETTES.neon;
   const D = r3(Number(timings.duration) || (timings.lines.at(-1)?.e ?? 1) + 1);
   const lines = timings.lines;
@@ -321,21 +360,15 @@ export function boardHtml(plan, timings, { paleta = 'neon', subtitulos = 'karaok
   const B = pieceBuilders(P);
   const events = [];
 
-  // Grupos: una pieza y las frases «sigue» que la continúan.
-  const groups = [];
-  for (const sc of plan.escenas) {
-    const li = sc.frase - 1;
-    if (!lines[li]) continue;
-    if (sc.pieza === 'sigue' && groups.length) groups.at(-1).scenes.push(sc);
-    else groups.push({ scenes: [sc] });
-  }
+  const groups = boardGroups(plan, timings);
   let html = '';
+  let realHtml = '';
+  const REAL = [];
   groups.forEach((g, gi) => {
     const first = g.scenes[0];
     const li = first.frase - 1;
-    const t0 = gi === 0 ? -0.35 : lines[li].s - 0.15;
+    const { t0, end } = g;
     const next = groups[gi + 1];
-    const end = next ? lines[next.scenes[0].frase - 1].s - 0.15 : D;
     const tWord = wordTime(timings, li, first.en_palabra) ?? lines[li].s + 0.05;
     const tk = clamp(tWord, Math.max(0, t0 + 0.15), lines[li].s + 0.8);
     const actions = g.scenes.slice(1).map((sc) => ({
@@ -344,8 +377,28 @@ export function boardHtml(plan, timings, { paleta = 'neon', subtitulos = 'karaok
       detalle: sc.detalle,
     }));
     const p = `g${gi}`;
-    const build = B[first.pieza] ?? B.titular;
-    const inner = build({ ...api, p, t0, tk, end, actions, d: first.detalle ?? {}, clave: first.clave });
+    const real = first.pieza === 'escena' ? reales[gi] : null;
+    let inner;
+    if (real) {
+      // Escena real: vídeo (fotogramas) o foto con zoom lento a pantalla completa, bajo los
+      // subtítulos y con un degradado del color del tablero para que se lean.
+      const rid = `${p}real`;
+      const media = real.kind === 'video'
+        ? `<img class="rimg" id="${rid}m" alt="">`
+        : `<img class="rimg" id="${rid}m" alt="" src="${esc(real.src)}">`;
+      realHtml += `<div class="real" id="${rid}">${media}<div class="rfade"></div></div>`;
+      tw(rid, Math.max(0, t0), gi === 0 ? 0 : 0.35, { o: 0 }, { o: 1 }, 'out');
+      if (next) tw(rid, end - 0.3, 0.3, {}, { o: 0 }, 'in');
+      if (real.kind === 'video') REAL.push({ id: `${rid}m`, t0: r3(Math.max(0, t0)), t1: r3(end + 0.1), n: real.frames, base: real.base });
+      else tw(`${rid}m`, Math.max(0, t0), Math.max(0.5, end - Math.max(0, t0)), { sc: 1 }, { sc: 1.12 }, 'lin');
+      const et = first.detalle?.etiqueta;
+      inner = et ? `<div class="pill" id="${p}et" style="left:190px;top:1500px;width:700px;border-color:${P.key};color:${P.key};background:${P.bg}cc">${up(et, 24)}</div>` : '';
+      if (et) api.pop(`${p}et`, tk);
+    } else {
+      const build = first.pieza === 'escena' ? B.titular : B[first.pieza] ?? B.titular;
+      const d = first.pieza === 'escena' ? { texto: first.detalle?.etiqueta || first.clave } : first.detalle ?? {};
+      inner = build({ ...api, p, t0, tk, end, actions, d, clave: first.clave });
+    }
     // Acciones genéricas de «sigue»: resaltar (latido), subir.
     for (const a of actions) {
       if (/subir/.test(a.accion ?? '')) tw(p, a.t, 0.5, {}, { y: -80, sc: 0.9 }, 'io');
@@ -446,6 +499,10 @@ html,body{width:${W}px;height:${H}px;overflow:hidden;background:${P.bg}}
 .coin{position:absolute;border-radius:50%;border:3px solid #E9B634;color:#E9B634;font-family:'Space Mono',monospace;font-weight:700;display:flex;align-items:center;justify-content:center;${glowCss('#E9B634', 14, '44')}}
 .coin::after{content:'$'}
 #cam{position:absolute;inset:0;transform-origin:50% 48%}
+#reals{position:absolute;inset:0}
+.real{position:absolute;inset:0;overflow:hidden}
+.rimg{position:absolute;inset:0;width:${W}px;height:${H}px;object-fit:cover;transform-origin:50% 50%}
+.rfade{position:absolute;inset:0;background:linear-gradient(180deg,${P.bg}f0 0%,${P.bg}b3 22%,${P.bg}00 45%,${P.bg}00 70%,${P.bg}cc 100%)}
 .sc{position:absolute;inset:0;transform-origin:50% 50%}
 .lab{position:absolute;left:0;right:0;top:530px;text-align:center;font-family:'Space Mono',monospace;font-weight:700;font-size:25px;letter-spacing:.2em;color:${P.label}}
 .mono{position:absolute;font-family:'Space Mono',monospace;font-weight:700;font-size:25px;letter-spacing:.14em;color:${P.said}}
@@ -481,17 +538,26 @@ html,body{width:${W}px;height:${H}px;overflow:hidden;background:${P.bg}}
 .wd{display:inline-block}
 .wd.kw{font-weight:700;outline:4px solid ${P.key};outline-offset:4px;border-radius:6px;padding:0 6px;color:${P.keyText}}
 .pw{position:absolute;left:0;right:0;top:40px;text-align:center;font-family:Inter,sans-serif;font-weight:800;font-size:96px;color:${P.ink}}
-#loop{position:absolute;inset:0;width:${W}px;height:${H}px}`;
+#loop{position:absolute;inset:0;width:${W}px;height:${H}px}${realHtml ? `
+#caps .cl,#caps .pw{text-shadow:0 2px 14px ${P.bg},0 0 4px ${P.bg}}` : ''}`;
 
   const runtime = `
 const T=${JSON.stringify(T)};
 const BASE=${JSON.stringify(base)};
 const D=${D};
+const REAL=${JSON.stringify(REAL)};
+const pend=[];
 const els={};for(const id in BASE){els[id]=document.getElementById(id);}
 const E={lin:p=>p,out:p=>1-Math.pow(1-p,3),in:p=>p*p,io:p=>-(Math.cos(Math.PI*p)-1)/2,back:p=>{const c1=2.2,c3=c1+1;return 1+c3*Math.pow(p-1,3)+c1*Math.pow(p-1,2)}};
 const DEF={o:1,x:0,y:0,sc:1,sx:1,sy:1,r:0,b:0};
 const fmt=(el,n)=>{const pad=+(el.dataset.pad||0);let s=String(Math.round(n));if(el.dataset.sep)s=s.replace(/\\B(?=(\\d{3})+(?!\\d))/g,'.');if(pad)s=s.padStart(pad,'0');return (el.dataset.pre||'')+s+(el.dataset.suf||'');};
 window.seek=function(t){
+  for(const r of REAL){
+    const el=document.getElementById(r.id);if(!el||t<r.t0-0.4||t>r.t1)continue;
+    const i=Math.max(0,Math.min(r.n-1,Math.floor((t-r.t0)*30)));
+    const src=r.base+String(i).padStart(5,'0')+'.jpg';
+    if(el.dataset.f!==src){el.dataset.f=src;el.src=src;pend.push(el);}
+  }
   const st={};
   for(const id in BASE)st[id]=Object.assign({},DEF,BASE[id]);
   for(const w of T){
@@ -517,15 +583,17 @@ window.seek=function(t){
     if(s.col)el.style.color=s.col;
     if(s.sh)el.style.boxShadow=${P.glow ? "'0 0 26px '+s.sh" : "'none'"};
   }
-};`;
+};
+window.settle=async function(){const l=pend.splice(0);await Promise.all(l.map(e=>e.decode().catch(()=>{})));};`;
 
   const page = `<!doctype html><html lang="es"><head><meta charset="UTF-8"><style>${css}</style></head><body>
 <div id="root"><div id="grid"></div><div id="coins">${coins}</div>
+<div id="reals">${realHtml}</div>
 <div id="cam">${html}</div>
 <div id="caps">${caps}</div>
 <img id="loop" alt="">
 </div><script>${runtime}</script></body></html>`;
-  return { html: page, duration: D, events, tweens: T.length, loop: final === 'bucle' };
+  return { html: page, duration: D, events, tweens: T.length, loop: final === 'bucle', reales: (realHtml.match(/class="real"/g) ?? []).length };
 }
 
 /**
@@ -543,11 +611,11 @@ export async function renderBoard(board, { dir, fps = BOARD_FPS, onProgress } = 
     const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
     await page.goto(`file://${htmlFile}`);
     await page.evaluate(() => document.fonts.ready);
-    await page.evaluate(() => window.seek(0));
+    await page.evaluate(async () => { window.seek(0); await window.settle(); });
     const first = await page.screenshot({ type: 'jpeg', quality: 90 });
     if (loop) await page.evaluate((src) => (document.getElementById('loop').src = src), `data:image/jpeg;base64,${first.toString('base64')}`);
     for (let f = 0; f < frames; f++) {
-      await page.evaluate((t) => window.seek(t), f / fps);
+      await page.evaluate(async (t) => { window.seek(t); await window.settle(); }, f / fps);
       await page.screenshot({ path: path.join(dir, 'frames', `${String(f).padStart(5, '0')}.jpg`), type: 'jpeg', quality: 90 });
       if (onProgress && f % 15 === 0) onProgress(f / frames);
     }

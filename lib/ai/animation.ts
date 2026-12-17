@@ -1,7 +1,7 @@
 import 'server-only';
 import { z } from 'zod';
 import { profileForPrompt, type ContentProfile } from '@/lib/profile';
-import { PIECES, SOUND_CATS, normalizePlan, prepareScript, isAd, type ScenePlan } from '@/lib/animation';
+import { PIECES, MAX_REAL_SCENES, SOUND_CATS, normalizePlan, prepareScript, isAd, type ScenePlan } from '@/lib/animation';
 import { structuredCall } from './client';
 import { normalizeHashtags } from '@/lib/hashtags';
 
@@ -80,6 +80,7 @@ Reglas:
 - en_palabra: la palabra EXACTA de esa frase en la que entra la pieza (tal cual está escrita).
 - clave: UNA palabra exacta de la frase (el número o la palabra fuerte), se marca en amarillo en los subtítulos.
 - rotulo: rótulo de sección corto en mayúsculas (2-5 palabras) cuando empieza una idea nueva; vacío si sigue la misma.
+- Imágenes reales: si el tema es algo que se hace o se ve en el mundo real (un oficio como cortar el pelo o cocinar, un deporte o arte marcial, un evento con mucha gente, un lugar, un producto, un paso de un tutorial), las frases que describen eso usan «escena» (vídeo real) y las de números o ideas abstractas siguen con piezas dibujadas. En un tutorial práctico, la mayoría de pasos son «escena». Como mucho ${MAX_REAL_SCENES} escenas reales por vídeo. En «buscar», palabras en inglés de lo que se ve en el plano, concretas ("barber fade haircut clippers", "martial arts sparring", "crowd concert"); nunca nombres de personas famosas, marcas ni logotipos.
 - Colores con significado: rosa = lo malo (horas, coste, trampa), verde = lo bueno (libertad, sistema, activo), amarillo = «TÚ» o lo que hay que mirar.
 - Textos dentro de las piezas: cortos, en MAYÚSCULAS, máx. 3 palabras.
 - La primera frase nunca es «sigue». Si la última pide compartir o enviar el vídeo, es «avion»; si es otra llamada a la acción (comentar, link de la bio, reservar) o un cierre, usa otra pieza que encaje y NUNCA «avion» ni rótulos de compartir.

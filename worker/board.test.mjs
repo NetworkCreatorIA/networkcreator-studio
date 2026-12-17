@@ -53,3 +53,35 @@ test('sonidos espaciados y música bajo la voz', () => {
   assert.equal(peakCutDb(-0.8), 0.6);
   assert.equal(peakCutDb(0.5), 0.9);
 });
+
+test('escena real: vídeo por fotogramas, foto con zoom y titular si no hay imagen', async () => {
+  const { realScenes } = await import('./board.mjs');
+  const plan = normalizePlan({
+    escenas: [
+      { frase: 1, clave: 'diez', pieza: 'escena', detalle: { buscar: 'barber fade haircut', prompt: 'a barber doing a fade', etiqueta: 'el degradado' } },
+      { frase: 2, clave: 'para.', pieza: 'escena', detalle: { buscar: 'crowd event' } },
+      { frase: 3, clave: 'Envíaselo', pieza: 'escena', detalle: { buscar: 'martial arts' } },
+    ],
+  }, timings.lines.map((l) => l.text));
+  const want = realScenes(plan, timings);
+  assert.deepEqual(want.map((w) => [w.gi, w.buscar]), [[0, 'barber fade haircut'], [1, 'crowd event'], [2, 'martial arts']]);
+  assert.ok(want[0].dur > 3 && want[0].dur < 3.5, `dur ${want[0].dur}`);
+  const b = boardHtml(plan, timings, { reales: { 0: { kind: 'video', base: 'real/g0/', frames: 90 }, 1: { kind: 'img', src: 'real/g1/foto.jpg' } } });
+  assert.equal(b.reales, 2);
+  assert.match(b.html, /"base":"real\/g0\/","n":90|"n":90,"base":"real\/g0\/"/);
+  assert.match(b.html, /src="real\/g1\/foto.jpg"/);
+  assert.match(b.html, /EL DEGRADADO/);
+  assert.match(b.html, /window\.settle=/);
+  // La tercera no tiene imagen: sale como titular con su clave.
+  assert.match(b.html, /ENVÍASELO/);
+  // Sin claves ni imágenes: todo titulares, sin capa real.
+  assert.equal(boardHtml(plan, timings).reales, 0);
+});
+
+test('escena sin búsqueda → titular; como mucho 6 reales', () => {
+  const lines = Array.from({ length: 8 }, (_, i) => `Frase número ${i + 1} del vídeo`);
+  const plan = normalizePlan({ escenas: lines.map((_, i) => ({ frase: i + 1, clave: 'vídeo', pieza: 'escena', detalle: i === 0 ? {} : { buscar: 'boxing <b>gym</b>' } })) }, lines);
+  assert.equal(plan.escenas[0].pieza, 'titular');
+  assert.equal(plan.escenas.filter((s) => s.pieza === 'escena').length, 6);
+  assert.equal(plan.escenas[1].detalle.buscar, 'boxing b gym b');
+});

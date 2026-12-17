@@ -81,7 +81,7 @@ COPY --from=deps /app/worker/node_modules ./worker/node_modules
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 RUN node worker/node_modules/playwright-core/cli.js install --with-deps --only-shell chromium \
  && chmod -R a+rX /ms-playwright && rm -rf /var/lib/apt/lists/*
-COPY worker/package.json worker/index.mjs worker/render.mjs worker/classify.mjs worker/subtitles.mjs worker/music.mjs worker/style.mjs worker/placement.mjs worker/faces.mjs worker/sfx.mjs worker/takes.mjs worker/scenes.mjs worker/voice.mjs worker/audiocheck.mjs worker/board.mjs worker/animmix.mjs worker/igpublish.mjs ./worker/
+COPY worker/package.json worker/index.mjs worker/render.mjs worker/classify.mjs worker/subtitles.mjs worker/music.mjs worker/style.mjs worker/placement.mjs worker/faces.mjs worker/sfx.mjs worker/takes.mjs worker/scenes.mjs worker/voice.mjs worker/audiocheck.mjs worker/board.mjs worker/animmix.mjs worker/igpublish.mjs worker/stock.mjs ./worker/
 COPY worker/tts ./worker/tts
 COPY worker/models ./worker/models
 # Fuentes de la marca (OFL, lib/fonts.ts): el top 25 de Mi estilo/top-25-tipografias
