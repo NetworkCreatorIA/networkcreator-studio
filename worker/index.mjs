@@ -174,7 +174,7 @@ async function renderJob({ variant_id }) {
             position = 'centro';
           }
         }
-        textAss = (outS) => brollAss({ text: p.phrase, keyword: p.keyword, accent: look.accent, ink: look.ink, font: look.font, layout: look.layout, position, durationS: outS });
+        textAss = (outS) => brollAss({ text: p.phrase, keyword: p.keyword, accent: look.accent, ink: look.ink, font: look.font, layout: look.layout, position, durationS: outS, scale: p.text_scale ?? 1 });
       }
       // Clip único con audio en tendencia: un golpe de zoom en cada compás (el golpe fuerte, con desenfoque).
       const punches = !mixed && bars.length ? bars.filter((b) => !dropS || Math.abs(b - dropS) > 0.05) : [];

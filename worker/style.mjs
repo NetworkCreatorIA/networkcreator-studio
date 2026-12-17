@@ -231,9 +231,11 @@ export function textEvents({ text, keyword, accent = ACCENTS.amarillo, ink = INK
 const ANCHOR = { arriba: SAFE_TOP + 180, centro: 860, abajo: 1220 };
 
 /** .ass del texto de un clip de fondo (todo el vídeo). */
-export function brollAss({ text, keyword, accent, ink = INKS.blanco, font = 'gruesa', layout = 'bloque', position = 'centro', durationS }) {
+export function brollAss({ text, keyword, accent, ink = INKS.blanco, font = 'gruesa', layout = 'bloque', position = 'centro', durationS, scale = 1 }) {
   const anchorY = ANCHOR[position] ?? ANCHOR.centro;
-  const events = textEvents({ text, keyword, accent, ink, font, layout, start: 0, end: durationS + 1, anchorY });
+  // Tamaño del texto que pide el usuario (chat de edición): 0,75-1,3.
+  const sc = Number.isFinite(Number(scale)) ? Math.min(1.3, Math.max(0.75, Number(scale))) : 1;
+  const events = textEvents({ text, keyword, accent, ink, font, layout, start: 0, end: durationS + 1, anchorY, scale: sc });
   return header(stylesFor(ink, font)).concat(events).join('\n') + '\n';
 }
 

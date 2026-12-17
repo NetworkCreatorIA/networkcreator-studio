@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { scheduleProject } from '../actions';
 import StyleEditor, { type EditableVideo } from './StyleEditor';
+import { EditChatButton } from '@/app/EditChat';
 import TrendAudioHint from '@/app/TrendAudioHint';
 import type { TrendAudio } from '@/lib/trends';
 import { addDays, intervalSlots, localDate, suggestStart, DEFAULT_TZ, INTERVALS, RECOMMENDED_EVERY, RECOMMENDED_START } from '@/lib/schedule';
@@ -91,7 +92,7 @@ export default function ReviewSchedule({
           <h2 style={{ fontSize: 20 }}>1. Revisa los vídeos</h2>
           <span className="muted" style={{ fontSize: 13 }}>{chosen.length} de {videos.length} elegidos</span>
         </div>
-        <p className="muted" style={{ margin: 0, fontSize: 13 }}>Dale al play para verlos. Quita los que no te convenzan o toca «Editar» para cambiar la frase y los colores.</p>
+        <p className="muted" style={{ margin: 0, fontSize: 13 }}>Dale al play para verlos. Quita los que no te convenzan, toca «Editar» para cambiar la frase y los colores, o «✨ Cambiar con IA» y pídeselo con tus palabras.</p>
         <ul className="grid-916" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
           {videos.map((v, i) => {
             const on = !off.has(v.id);
@@ -113,6 +114,7 @@ export default function ReviewSchedule({
                   <button type="button" className="chip" onClick={() => setEditing(i)} style={{ minHeight: 32, fontSize: 12, padding: '0 10px' }}>
                     ✎ Editar
                   </button>
+                  <EditChatButton kind="variant" id={v.id} title={`Vídeo #${i + 1}${v.phrase ? ` · ${v.phrase}` : ''}`} variant={kind} compact />
                 </span>
               </li>
             );

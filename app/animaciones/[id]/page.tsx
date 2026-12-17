@@ -6,6 +6,7 @@ import AnimProgress, { ProgressPoller } from '../AnimProgress';
 import { VOICES, DEFAULT_VOICE, OWN_PREFIX, voiceById } from '@/lib/voices';
 import { PALETTES, STATUS_LABEL, type AnimVariant } from '@/lib/animation';
 import { ScriptEditor, VersionActions, VariantButtons } from '../AnimClient';
+import { EditChatButton } from '@/app/EditChat';
 import AnimSchedule, { AnimUnschedule } from '../AnimSchedule';
 import { takenSlots } from '@/lib/schedule-db';
 import { localDate, DEFAULT_TZ } from '@/lib/schedule';
@@ -20,6 +21,9 @@ type Row = {
   progress: number | null;
   stage: string | null;
 };
+
+/** Se puede pedir cambios mientras no esté programado ni haciéndose. */
+const canChat = (r: { status: string; scheduled_for?: string | null }) => ['ready', 'approved', 'failed'].includes(r.status) && !r.scheduled_for;
 
 function describe(v: Row['variant'], voice: string | null) {
   const own = voice?.startsWith(OWN_PREFIX);
@@ -106,6 +110,7 @@ export default async function AnimacionPage({ params }: { params: Promise<{ id: 
               <VersionActions id={root.id} canTen={root.status !== 'failed' && children.length === 0} />
             )}
             <VariantButtons id={root.id} status={root.status} />
+            {canChat(root) && <EditChatButton kind="animation" id={root.id} title={root.topic} variant="animation" />}
           </section>
           {!root.parent_id && <AnimUnschedule rootId={root.id} count={scheduled.length} next={nextLabel} />}
           {!root.parent_id && (
@@ -128,6 +133,7 @@ export default async function AnimacionPage({ params }: { params: Promise<{ id: 
                     {video(c)}
                     <span className="muted" style={{ fontSize: 12 }}>{describe(c.variant ?? {}, c.voice)}</span>
                     <VariantButtons id={c.id} status={c.status} />
+                    {canChat(c) && <EditChatButton kind="animation" id={c.id} title={`Variante ${i + 1} · ${root.topic}`} variant="animation" compact />}
                   </li>
                 ))}
               </ul>
