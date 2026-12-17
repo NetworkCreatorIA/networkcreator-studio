@@ -1,0 +1,4 @@
+# Voces gratis del worker (worker/tts/voz.py). Piper (GPL-3.0) y espeak-ng: solo en el servidor.
+kokoro-onnx==0.6.1
+piper-tts==1.9.2
+soundfile==0.14.0

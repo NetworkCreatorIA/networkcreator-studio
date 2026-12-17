@@ -37,6 +37,7 @@ export async function updateSession(request: NextRequest) {
     path.startsWith('/forgot-password') ||
     path.startsWith('/auth') ||
     path === '/api/hotmart' ||
+    path === '/creditos' ||
     path.startsWith('/api/music-sync'); // con su propia clave (STUDIO_SYNC_TOKEN)
 
   if (!user && !isPublic) {

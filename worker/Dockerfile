@@ -25,6 +25,27 @@ RUN curl -fsSL --retry 3 -o /ggml-model.bin \
       "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-${WHISPER_MODEL}.bin" \
  && test "$(stat -c %s /ggml-model.bin)" -gt 100000000
 
+# ---- voces gratis (Python: Kokoro + Piper) y sus modelos ---------------------
+# Se descargan aquí, al construir; nunca en una petición. Kokoro va cuantizado
+# (int8): suena igual y usa ~300 MB en vez de ~560 MB (el worker tiene 1 GB).
+FROM ${NODE_IMAGE} AS voices
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends python3 python3-venv curl ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+COPY worker/tts/requirements.txt /tmp/requirements.txt
+RUN python3 -m venv /opt/voces && /opt/voces/bin/pip install --no-cache-dir -r /tmp/requirements.txt
+ARG KOKORO=https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0
+ARG PIPER=https://huggingface.co/rhasspy/piper-voices/resolve/main/es
+RUN mkdir -p /models/voces && cd /models/voces \
+ && curl -fsSL --retry 3 -o kokoro-v1.0.int8.onnx "$KOKORO/kokoro-v1.0.int8.onnx" \
+ && curl -fsSL --retry 3 -o voices-v1.0.bin "$KOKORO/voices-v1.0.bin" \
+ && for m in es_ES/davefx/medium/es_ES-davefx-medium es_ES/sharvard/medium/es_ES-sharvard-medium es_MX/claude/high/es_MX-claude-high; do \
+      b="$(basename "$m")"; \
+      curl -fsSL --retry 3 -o "$b.onnx" "$PIPER/$m.onnx" && curl -fsSL --retry 3 -o "$b.onnx.json" "$PIPER/$m.onnx.json" \
+      && curl -fsSL --retry 3 -o "$b.MODEL_CARD" "$PIPER/$(dirname "$m")/MODEL_CARD" || exit 1; \
+    done \
+ && test "$(stat -c %s kokoro-v1.0.int8.onnx)" -gt 80000000 && test "$(stat -c %s es_ES-davefx-medium.onnx)" -gt 50000000
+
 # ---- dependencias de Node -----------------------------------------------------
 FROM ${NODE_IMAGE} AS deps
 WORKDIR /app/worker
@@ -46,18 +67,22 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=whisper /build/bin/whisper-cli /usr/local/bin/whisper-cli
 COPY --from=whisper /ggml-model.bin /models/ggml-model.bin
+RUN apt-get update && apt-get install -y --no-install-recommends python3 && rm -rf /var/lib/apt/lists/*
+COPY --from=voices /opt/voces /opt/voces
+COPY --from=voices /models/voces /models/voces
 
 WORKDIR /app
 # lib/*.ts se cargan tal cual (Node 22 quita los tipos); necesitan "type": "module".
 RUN echo '{"type":"module","private":true}' > /app/package.json
-COPY lib/transcript.ts lib/overlays.ts lib/cuts.ts lib/textlayout.ts lib/takes.ts lib/fonts.ts lib/scenes.ts ./lib/
+COPY lib/transcript.ts lib/overlays.ts lib/cuts.ts lib/textlayout.ts lib/takes.ts lib/fonts.ts lib/scenes.ts lib/voices.ts ./lib/
 COPY --from=deps /app/worker/node_modules ./worker/node_modules
 # Escenas animadas (worker/scenes.mjs): Chromium ligero de Playwright (headless shell)
 # y sus librerías. Pinta las tarjetas y se cierra antes de que monte FFmpeg.
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 RUN node worker/node_modules/playwright-core/cli.js install --with-deps --only-shell chromium \
  && chmod -R a+rX /ms-playwright && rm -rf /var/lib/apt/lists/*
-COPY worker/package.json worker/index.mjs worker/render.mjs worker/classify.mjs worker/subtitles.mjs worker/music.mjs worker/style.mjs worker/placement.mjs worker/faces.mjs worker/sfx.mjs worker/takes.mjs worker/scenes.mjs ./worker/
+COPY worker/package.json worker/index.mjs worker/render.mjs worker/classify.mjs worker/subtitles.mjs worker/music.mjs worker/style.mjs worker/placement.mjs worker/faces.mjs worker/sfx.mjs worker/takes.mjs worker/scenes.mjs worker/voice.mjs ./worker/
+COPY worker/tts ./worker/tts
 COPY worker/models ./worker/models
 # Fuentes de la marca (OFL, lib/fonts.ts): el top 25 de Mi estilo/top-25-tipografias
 # (Montserrat, TikTok Sans, Poppins, Anton, Instrument Serif, Playfair y las
@@ -73,7 +98,9 @@ ENV NODE_ENV=production \
     STUDIO_WHISPER_BIN=whisper-cli \
     STUDIO_WHISPER_MODEL=/models/ggml-model.bin \
     STUDIO_MUSIC_DIR=/music \
-    STUDIO_PIXABAY_DIR=/pixabay
+    STUDIO_PIXABAY_DIR=/pixabay \
+    STUDIO_PYTHON=/opt/voces/bin/python \
+    STUDIO_VOICES_DIR=/models/voces
 
 # Comprobación al construir: carga los módulos y las herramientas responden.
 RUN node -e "const fs0 = await import('node:fs'); await import('/app/worker/style.mjs'); await import('/app/worker/classify.mjs'); await import('/app/worker/faces.mjs'); const { renderScenes } = await import('/app/worker/scenes.mjs'); const sc = await renderScenes([{ type: 'cifra', start: 0, end: 0.2, props: { value: '15 DÍAS' } }], { dir: '/tmp/scn', accent: '#FCEB0D', font: 'gruesa' }); fs0.statSync('/tmp/scn/scene0/0000.png'); const { LIBRARY } = await import('/app/worker/sfx.mjs'); const fs = await import('node:fs'); for (const f of Object.values(LIBRARY).flat()) fs.statSync(f.file); if (Object.keys(LIBRARY).length < 15) throw new Error('faltan sonidos')" \
@@ -114,7 +141,8 @@ RUN node -e "const fs0 = await import('node:fs'); await import('/app/worker/styl
  && fc-match --format='%{family[0]} %{slant}' 'Inter:italic' | grep -q '^Inter 100' \
  && ffmpeg -hide_banner -filters | grep -q ' ass ' \
  && whisper-cli --help > /dev/null 2>&1 \
- && rm -rf /tmp/scn
+ && node -e "const { freeVoiceover } = await import('/app/worker/voice.mjs'); for (const voice of ['hombre-dave', 'mujer-dora']) { const t = await freeVoiceover({ lines: ['Prueba de voz.'], voice, outWav: '/tmp/voz.wav' }); if (!(t.duration > 1)) throw new Error('voz ' + voice); }" \
+ && rm -rf /tmp/scn /tmp/voz.wav
 
 USER node
 ENTRYPOINT ["/usr/bin/tini", "--"]

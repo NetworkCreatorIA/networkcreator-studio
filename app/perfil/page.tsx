@@ -48,8 +48,10 @@ export default async function PerfilPage() {
         <Row label="Cuenta" value={email ?? ''} />
         <Row label="Plan" value={plan === 'none' ? 'Sin plan' : `${PLANS[plan].label} · ${p?.daily_limit ?? 0} vídeos al día`} />
         {isAdmin && <Row label="Equipo" href="/admin" value="Música y accesos →" />}
+        <Row label="Voces en off" href="/voces" value="Elegir voz →" />
         <Row label="Ideas para grabar" href="/ideas" value="Ver ideas →" />
         <Row label="Bienvenida" href="/bienvenida" value="Verla otra vez →" />
+        <Row label="Créditos" href="/creditos" value="Licencias →" />
         <Row label="Cerrar sesión" href="/logout" value="Salir" last />
       </section>
     </main>

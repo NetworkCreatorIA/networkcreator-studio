@@ -10,7 +10,7 @@ import { createClient } from '@supabase/supabase-js';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { renderVariant, probe, PACE_SPEED, measureLoudness, musicGainFor, logoHasAlpha } from './render.mjs';
+import { renderVariant, probe, run, PACE_SPEED, measureLoudness, musicGainFor, logoHasAlpha } from './render.mjs';
 import { classifyClip } from './classify.mjs';
 import { transcribe, chunkWords, SUB_STYLES } from './subtitles.mjs';
 import { brollAss, talkingAss, talkingHookLayout, zoomExpr, zoomWindows, lookFor, hashOf, INKS, BAND_H, effectiveLayout, readingSeconds } from './style.mjs';
@@ -23,6 +23,8 @@ import { createMusicPicker, musicStartFor } from './music.mjs';
 import { planCuts, remapWords, mapTime, totalLength } from '../lib/cuts.ts';
 import { trimWindow, mergeWords } from '../lib/takes.ts';
 import { assembleTakes, middleWindow, planCutList, buildSequence } from './takes.mjs';
+import { freeVoiceover, elevenVoiceover, cloneVoice, toM4a } from './voice.mjs';
+import { isFreeVoice, isOwnVoice, OWN_PREFIX, badLines } from '../lib/voices.ts';
 
 const BUCKET = 'studio-clips';
 const MAX_ATTEMPTS = 3;
@@ -439,7 +441,86 @@ async function assembleJob({ clip_id }) {
   }
 }
 
-const HANDLERS = { render_variant: renderJob, classify_clip: classifyJob, transcribe_clip: transcribeJob, assemble_takes: assembleJob };
+// ---- Voz en off (formato C) ----------------------------------------------------
+
+/** Genera la voz en off de un guion, la revisa con whisper y la sube. */
+async function voiceoverJob({ voiceover_id }) {
+  const { data: vo, error } = await supabase.from('studio_voiceovers').select('*').eq('id', voiceover_id).single();
+  if (error) throw error;
+  await supabase.from('studio_voiceovers').update({ status: 'running', error: null }).eq('id', vo.id);
+  const dir = await mkdtemp(path.join(tmpdir(), 'studio-voz-'));
+  try {
+    const wav = path.join(dir, 'voz.wav');
+    let timings;
+    if (isFreeVoice(vo.voice)) {
+      timings = await freeVoiceover({ lines: vo.lines, voice: vo.voice, speed: vo.speed, outWav: wav });
+      // Control de calidad: cada frase tiene que oírse como está escrita. La que no,
+      // se repite un 5 % más lenta (una vez); si sigue mal, se avisa sin bloquear.
+      if (process.env.STUDIO_WHISPER_MODEL) {
+        const heard = (await transcribe(wav, { language: 'es' })).words;
+        let bad = badLines(timings.lines, heard);
+        if (bad.length) {
+          const lineSpeed = vo.lines.map((_, i) => (bad.includes(i) ? 0.95 : 1));
+          timings = await freeVoiceover({ lines: vo.lines, voice: vo.voice, speed: vo.speed, outWav: wav, lineSpeed });
+          bad = badLines(timings.lines, (await transcribe(wav, { language: 'es' })).words);
+        }
+        timings.qc = { checked: true, bad };
+      }
+    } else if (isOwnVoice(vo.voice)) {
+      const { data: own, error: oErr } = await supabase
+        .from('studio_voices')
+        .select('provider_voice_id, status')
+        .eq('id', vo.voice.slice(OWN_PREFIX.length))
+        .eq('user_id', vo.user_id)
+        .single();
+      if (oErr) throw oErr;
+      if (own.status !== 'ready' || !own.provider_voice_id) throw new Error('Tu voz todavía no está lista');
+      timings = await elevenVoiceover({ lines: vo.lines, voiceId: own.provider_voice_id, speed: vo.speed, outWav: wav });
+    } else {
+      throw new Error(`Voz desconocida: ${vo.voice}`);
+    }
+    const m4a = path.join(dir, 'voz.m4a');
+    await toM4a(wav, m4a);
+    const audioPath = `${vo.user_id}/voz/${vo.id}.m4a`;
+    const up = await supabase.storage.from(BUCKET).upload(audioPath, await readFile(m4a), { contentType: 'audio/mp4', upsert: true });
+    if (up.error) throw up.error;
+    await supabase.from('studio_voiceovers').update({ status: 'ready', audio_path: audioPath, timings }).eq('id', vo.id);
+  } catch (e) {
+    await supabase.from('studio_voiceovers').update({ status: 'failed', error: String(e?.message ?? e).slice(0, 500) }).eq('id', vo.id);
+    throw e;
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+/** «Mi propia voz»: clona en ElevenLabs la grabación del usuario (aceptó el permiso al subirla). */
+async function cloneVoiceJob({ voice_id }) {
+  const { data: v, error } = await supabase.from('studio_voices').select('*').eq('id', voice_id).single();
+  if (error) throw error;
+  if (!v.consent_text || !v.consented_at) throw new Error('Sin permiso del usuario: no se clona');
+  await supabase.from('studio_voices').update({ status: 'running', error: null }).eq('id', v.id);
+  const dir = await mkdtemp(path.join(tmpdir(), 'studio-clone-'));
+  try {
+    const dl = await supabase.storage.from(BUCKET).download(v.sample_path);
+    if (dl.error) throw dl.error;
+    const raw = path.join(dir, 'muestra' + (path.extname(v.sample_path) || '.m4a'));
+    await writeFile(raw, Buffer.from(await dl.data.arrayBuffer()));
+    const sample = path.join(dir, 'muestra.mp3');
+    await run('ffmpeg', ['-y', '-loglevel', 'error', '-i', raw, '-vn', '-ac', '1', '-ar', '44100', '-b:a', '192k', sample]);
+    const id = await cloneVoice({ name: `${v.name} · ${v.id.slice(0, 8)}`, sample });
+    await supabase.from('studio_voices').update({ status: 'ready', provider_voice_id: id }).eq('id', v.id);
+  } catch (e) {
+    await supabase.from('studio_voices').update({ status: 'failed', error: String(e?.message ?? e).slice(0, 500) }).eq('id', v.id);
+    throw e;
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+const HANDLERS = {
+  render_variant: renderJob, classify_clip: classifyJob, transcribe_clip: transcribeJob, assemble_takes: assembleJob,
+  voiceover: voiceoverJob, clone_voice: cloneVoiceJob,
+};
 
 async function tick() {
   const { data, error } = await supabase.rpc('studio_claim_job');
