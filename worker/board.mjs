@@ -525,14 +525,15 @@ window.seek=function(t){
 <div id="caps">${caps}</div>
 <img id="loop" alt="">
 </div><script>${runtime}</script></body></html>`;
-  return { html: page, duration: D, events, tweens: T.length };
+  return { html: page, duration: D, events, tweens: T.length, loop: final === 'bucle' };
 }
 
 /**
  * Pinta el tablero: un JPEG por fotograma (sin navegador y FFmpeg a la vez, por memoria)
  * y luego un MP4 mudo 1080x1920 a 30 fps. Devuelve la ruta del vídeo.
  */
-export async function renderBoard(board, { dir, fps = BOARD_FPS, loop = true, onProgress } = {}) {
+export async function renderBoard(board, { dir, fps = BOARD_FPS, onProgress } = {}) {
+  const loop = board.loop === true; // la imagen del bucle solo existe si el tablero la anima
   await mkdir(path.join(dir, 'frames'), { recursive: true });
   const htmlFile = path.join(dir, 'board.html');
   await writeFile(htmlFile, board.html);

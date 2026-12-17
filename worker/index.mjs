@@ -625,7 +625,7 @@ async function renderAnimationJob({ animation_id }) {
 
     // 2. Tablero.
     const board = boardHtml(an.plan, timings, { paleta: v.paleta, subtitulos: v.subtitulos, final: v.final });
-    const video = await renderBoard(board, { dir, loop: v.final !== 'frase' });
+    const video = await renderBoard(board, { dir });
 
     // 3. Mezcla + control de audio (hasta 3 intentos: más música si hay huecos, otra pista si la música los tiene).
     const voiceLufs = Number((await measureLoudness(voiceFile).catch(() => null))?.input_i);

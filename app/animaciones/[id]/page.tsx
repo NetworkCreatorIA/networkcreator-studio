@@ -39,7 +39,7 @@ export default async function AnimacionPage({ params }: { params: Promise<{ id: 
   ]);
   if (!an) notFound();
   const root = an as Row & { parent_id: string | null };
-  const children = (kids ?? []) as Row[];
+  const children = ((kids ?? []) as Row[]).sort((a, b) => (a.variant?.i ?? 0) - (b.variant?.i ?? 0));
   const all = [root, ...children];
   const paths = all.map((r) => r.output_path).filter(Boolean) as string[];
   const signed = new Map<string, string>();
