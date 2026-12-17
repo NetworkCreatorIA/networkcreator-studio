@@ -631,10 +631,24 @@ async function renderAnimationJob({ animation_id }) {
     const voiceLufs = Number((await measureLoudness(voiceFile).catch(() => null))?.input_i);
     const sfx = animSfx(board.events, { voiceLufs, durationS: board.duration, h: hashOf(an.id) });
     const output = path.join(dir, 'out.mp4');
-    let musicFile = await pickMusic(v.musica || 'lofi');
+    // Pista sin huecos: si revisar_audio marca la música, se prueba otra distinta (primero del
+    // mismo estilo y luego de cualquiera); si se cae el audio en las pausas, la música sube 3 dB.
+    const tried = new Set();
+    const styles = [v.musica || 'lofi', 'lofi', 'chill', 'epica', 'energetica'];
+    const nextTrack = async () => {
+      for (const st of styles) {
+        for (let k = 0; k < 4; k++) {
+          const f = await pickMusic(st);
+          if (!tried.has(f)) return f;
+        }
+      }
+      return [...tried][0];
+    };
+    let musicFile = await nextTrack();
     let extraDb = 0;
     let qc = null;
-    for (let attempt = 0; attempt < 3; attempt++) {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      tried.add(musicFile);
       const music = {
         file: musicFile,
         startS: await musicStartFor(musicFile, board.duration + 1),
@@ -643,8 +657,8 @@ async function renderAnimationJob({ animation_id }) {
       await mixAnimation({ video, voice: voiceFile, music, sfx, durationS: board.duration, out: output, tmp: path.join(dir, `mix${attempt}`) });
       qc = await checkAudio(output, { music: { file: music.file, startS: music.startS }, voice: true });
       if (qc.ok) break;
-      if (qc.problems.some((p) => p.startsWith('la música tiene huecos'))) musicFile = await pickMusic(v.musica || 'lofi');
-      else if (qc.problems.some((p) => p.startsWith('el audio se cae'))) extraDb += 3;
+      if (qc.problems.some((p) => p.startsWith('la música tiene huecos'))) musicFile = await nextTrack();
+      if (qc.problems.some((p) => p.startsWith('el audio se cae'))) extraDb = Math.min(6, extraDb + 3);
     }
     if (!qc.ok) {
       await supabase.from('studio_animations').update({ variant: { ...v, qc } }).eq('id', an.id);
