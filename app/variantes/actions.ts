@@ -9,8 +9,8 @@ import { planVariants, COLORS, MUSIC_STYLES, PACES, SUB_STYLES, type Color, type
 import { VARIANTS_PER_CLIP } from '@/lib/plan';
 import { isProfileComplete, type ContentProfile } from '@/lib/profile';
 import { parseStyle } from '@/lib/look';
-import { loadTrends } from '@/lib/trends-db';
-import { trendsForPrompt, trendFormats, trendAudios, audiosForVariants } from '@/lib/trends';
+import { radarPrompt } from '@/lib/trends-db';
+import { trendFormats, trendAudios, audiosForVariants } from '@/lib/trends';
 import { loadPatterns } from '@/lib/patterns-db';
 import { editPlan, patternGroups, patternsForPrompt, settingsFor, type EditSettings } from '@/lib/patterns';
 
@@ -171,11 +171,12 @@ async function createVariants(supabase: Supa, userId: string, input: GenerateInp
 
     // "El clip manda": la IA ve 3 fotogramas del clip de fondo (los guarda el worker al analizarlo).
     // Radar: tendencias vigentes (14 días, no obsoletas). Sus ganchos y formatos van antes que la lista fija.
-    const [frames, trends, patterns] = await Promise.all([
+    const [frames, radar, patterns] = await Promise.all([
       kind === 'broll' ? clipFrames(userId, clip.id) : Promise.resolve([]),
-      loadTrends(supabase),
+      radarPrompt(supabase),
       loadPatterns(supabase),
     ]);
+    const trends = radar.trends;
     const radarFormats = trendFormats(trends);
     // Patrones de edición del radar para este formato (null: se edita como siempre).
     const edit = editPlan(patterns, kind === 'broll' ? 'frase_clip' : 'cabeza_parlante');
@@ -190,7 +191,7 @@ async function createVariants(supabase: Supa, userId: string, input: GenerateInp
       durationS: clip.duration_s,
       clipDescription: input.description.trim().slice(0, 300) || idea?.title || clip.file_name || 'clip',
       formats: [...new Set([...radarFormats, ...(formats.length ? formats : TREND_FORMATS)])],
-      trends: [trendsForPrompt(trends), patternsForPrompt(applicable)].filter(Boolean).join('\n\n') || undefined,
+      trends: [radar.text, patternsForPrompt(applicable)].filter(Boolean).join('\n\n') || undefined,
       count: VARIANTS_PER_CLIP, // un gancho distinto por vídeo (fondo y hablando)
       talking: kind === 'talking',
       transcript: said || undefined,

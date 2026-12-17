@@ -7,6 +7,8 @@ import TrackRow from './TrackRow';
 import GrantAccess from './GrantAccess';
 import RadarPatterns from './RadarPatterns';
 import { loadPatterns } from '@/lib/patterns-db';
+import { radarFreshness } from '@/lib/knowledge';
+import { localDate } from '@/lib/schedule';
 
 const STYLE_LABEL: Record<string, string> = {
   energetica: 'Energética (gancho)',
@@ -23,7 +25,17 @@ export default async function AdminPage() {
     .select('id, style, title, storage_path, active, source_name')
     .order('created_at', { ascending: false });
   const list = tracks ?? [];
-  const patterns = await loadPatterns(admin);
+  const [patterns, t, p, k] = await Promise.all([
+    loadPatterns(admin),
+    admin.from('radar_tendencias').select('fecha').order('fecha', { ascending: false }).limit(1).maybeSingle(),
+    admin.from('radar_patrones_edicion').select('semana').order('semana', { ascending: false }).limit(1).maybeSingle(),
+    admin.from('radar_conocimiento').select('fecha').order('fecha', { ascending: false }).limit(1).maybeSingle(),
+  ]);
+  const fresh = radarFreshness(
+    { tendencias: t.data?.fecha ?? null, patrones: p.data?.semana ?? null, conocimiento: k.data?.fecha ?? null },
+    localDate(new Date()),
+  );
+  const ago = (d: number | null) => (d === null ? 'nunca' : d <= 0 ? 'hoy' : d === 1 ? 'ayer' : `hace ${d} días`);
   const styleOptions = MUSIC_STYLES.map((s) => ({ id: s, label: STYLE_LABEL[s] }));
   const signed = new Map<string, string>();
   if (list.length) {
@@ -43,6 +55,16 @@ export default async function AdminPage() {
       </header>
 
       <GrantAccess />
+
+      <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13 }}>
+        <strong style={{ fontSize: 14, color: fresh.late ? '#F0D459' : '#7CF29A' }}>
+          {fresh.late ? '⚠ El radar no está al día' : '✓ Radar al día'}
+        </strong>
+        <span>Tendencias: {ago(fresh.tendencias)} · Conocimiento: {ago(fresh.conocimiento)} · Patrones de edición: {ago(fresh.patrones)}</span>
+        <span className="muted" style={{ fontSize: 12 }}>
+          Lo sube cada mañana la tarea «radar-tendencias-reels» del Mac de Marc (los patrones, los domingos). Si el Mac estuvo apagado, se pone al día al abrir Claude.
+        </span>
+      </section>
 
       <RadarPatterns patterns={patterns} />
 

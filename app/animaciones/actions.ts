@@ -6,8 +6,7 @@ import { createAdminClient } from '@/utils/supabase/admin';
 import { generateSpeeches, planAnimation, writeCaption } from '@/lib/ai/animation';
 import { addDays, checkPlan, intervalSlots, localDate, INTERVALS } from '@/lib/schedule';
 import { takenSlots } from '@/lib/schedule-db';
-import { loadTrends } from '@/lib/trends-db';
-import { trendsForPrompt } from '@/lib/trends';
+import { radarPrompt } from '@/lib/trends-db';
 import { isProfileComplete, type ContentProfile } from '@/lib/profile';
 import { isFreeVoice, isOwnVoice, voiceById, OWN_PREFIX, type Gender } from '@/lib/voices';
 import { prepareScript, firstVariant, animVariants, scriptFor, MAX_WORDS, type ScenePlan, type AnimVariant } from '@/lib/animation';
@@ -46,8 +45,8 @@ export async function createAnimation(input: { topic: string; details?: string; 
     const details = String(input.details ?? '').trim().slice(0, 2000) || null;
     if ((await since24h(supabase, 'drafts')) >= DRAFTS_PER_DAY) return { ok: false, error: 'Por hoy ya has pedido muchos guiones. Mañana más.' };
 
-    const trends = await loadTrends(supabase);
-    const speeches = await generateSpeeches({ profile: profile as ContentProfile, topic, details: details ?? undefined, trends: trendsForPrompt(trends) || undefined });
+    const radar = await radarPrompt(supabase);
+    const speeches = await generateSpeeches({ profile: profile as ContentProfile, topic, details: details ?? undefined, trends: radar.text });
     if (!speeches.length) return { ok: false, error: 'No han salido guiones. Prueba a contarlo de otra forma.' };
     const ideaId = input.ideaId && /^[0-9a-f-]{36}$/i.test(input.ideaId) ? input.ideaId : null;
     const { data, error } = await createAdminClient()
@@ -75,7 +74,7 @@ export async function moreSpeeches(id: string): Promise<Result> {
     const avoid = ((an.speeches ?? []) as { lineas: string[] }[]).map((s) => s.lineas?.[0]).filter(Boolean) as string[];
     const speeches = await generateSpeeches({
       profile: profile as ContentProfile, topic: an.topic, details: an.details ?? undefined, avoid,
-      trends: trendsForPrompt(await loadTrends(supabase)) || undefined,
+      trends: (await radarPrompt(supabase)).text,
     });
     if (!speeches.length) return { ok: false, error: 'No han salido guiones nuevos. Prueba otra vez.' };
     const { error } = await createAdminClient().from('studio_animations').update({ speeches }).eq('id', id).eq('user_id', userId);
