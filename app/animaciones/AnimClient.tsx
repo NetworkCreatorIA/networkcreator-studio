@@ -1,7 +1,7 @@
 'use client';
 
 import { useSafeTransition } from '@/app/useSafeTransition';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { prepareScript } from '@/lib/animation';
 import { createAnimation, moreSpeeches, approveScript, generateTen, anotherVersion, setAnimationStatus } from './actions';
@@ -52,7 +52,16 @@ export function ScriptEditor({ id, speeches, voices, voice: initialVoice }: {
 }) {
   const router = useRouter();
   const [sel, setSel] = useState(0);
-  const [texts, setTexts] = useState(() => speeches.map((s) => s.lineas.join('\n')));
+  // El último es «el mío»: vacío, para pegar o escribir un guion propio.
+  const [texts, setTexts] = useState(() => [...speeches.map((s) => s.lineas.join('\n')), '']);
+  const own = sel === speeches.length;
+  // «Otros 3»: llegan guiones nuevos; se cambian los tres y se conserva lo que escribiste en «el mío».
+  const speechKey = speeches.map((s) => s.lineas.join('\n')).join('\n---\n');
+  useEffect(() => {
+    setTexts((prev) => [...speeches.map((s) => s.lineas.join('\n')), prev[prev.length - 1] ?? '']);
+    setSel((i) => (i >= speeches.length ? speeches.length : 0));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [speechKey]);
   const [voice, setVoice] = useState(initialVoice);
   const [msg, setMsg] = useState<string | null>(null);
   const [pending, start] = useSafeTransition();
@@ -69,6 +78,9 @@ export function ScriptEditor({ id, speeches, voices, voice: initialVoice }: {
               {i + 1}. {s.titulo}
             </button>
           ))}
+          <button type="button" role="tab" className="chip" aria-current={own} aria-selected={own} onClick={() => setSel(speeches.length)}>
+            ✍️ Escribir el mío
+          </button>
           <button type="button" className="chip" disabled={pending}
             onClick={() => start(async () => {
               setMsg(null);
@@ -80,8 +92,9 @@ export function ScriptEditor({ id, speeches, voices, voice: initialVoice }: {
           </button>
         </div>
         <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <span className="eyebrow">Tu guion · una frase por línea · cambia lo que quieras</span>
-          <textarea className="input" rows={14} value={text} style={{ paddingTop: 12, lineHeight: 1.5 }}
+          <span className="eyebrow">{own ? 'Tu guion · pégalo o escríbelo · una frase por línea' : 'Tu guion · una frase por línea · cambia lo que quieras'}</span>
+          <textarea className="input" rows={14} value={text}
+            placeholder={own ? 'Empieza con un gancho que pare el scroll.\nLuego cuenta la historia frase a frase.\nY cierra pidiendo que lo envíen o lo guarden.' : undefined} style={{ paddingTop: 12, lineHeight: 1.5 }}
             onChange={(e) => setTexts((t) => t.map((x, i) => (i === sel ? e.target.value : x)))} />
         </label>
         <p className="muted" style={{ margin: 0, fontSize: 13 }}>

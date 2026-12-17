@@ -549,7 +549,7 @@ export async function renderBoard(board, { dir, fps = BOARD_FPS, onProgress } = 
     for (let f = 0; f < frames; f++) {
       await page.evaluate((t) => window.seek(t), f / fps);
       await page.screenshot({ path: path.join(dir, 'frames', `${String(f).padStart(5, '0')}.jpg`), type: 'jpeg', quality: 90 });
-      if (onProgress && f % 150 === 0) onProgress(f / frames);
+      if (onProgress && f % 15 === 0) onProgress(f / frames);
     }
   } finally {
     await browser.close();

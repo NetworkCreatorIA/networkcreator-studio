@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import { createClient } from '@/utils/supabase/server';
 import Nav from '@/app/Nav';
 import AutoRefresh from '@/app/AutoRefresh';
+import AnimProgress, { ProgressPoller } from '../AnimProgress';
 import { VOICES, DEFAULT_VOICE, OWN_PREFIX, voiceById } from '@/lib/voices';
 import { PALETTES, STATUS_LABEL, type AnimVariant } from '@/lib/animation';
 import { ScriptEditor, VersionActions, VariantButtons } from '../AnimClient';
@@ -16,6 +17,8 @@ type Row = {
   id: string; topic: string; status: string; speeches: { titulo: string; lineas: string[] }[]; script: string[] | null;
   voice: string | null; variant: Partial<AnimVariant> & { qc?: { ok?: boolean } }; output_path: string | null; error: string | null; duration_s: number | null;
   scheduled_for: string | null;
+  progress: number | null;
+  stage: string | null;
 };
 
 function describe(v: Row['variant'], voice: string | null) {
@@ -34,7 +37,7 @@ export default async function AnimacionPage({ params }: { params: Promise<{ id: 
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const supabase = await createClient();
-  const cols = 'id, topic, status, speeches, script, voice, variant, output_path, error, duration_s, scheduled_for';
+  const cols = 'id, topic, status, speeches, script, voice, variant, output_path, error, duration_s, scheduled_for, progress, stage';
   const { data: claims } = await supabase.auth.getClaims();
   const userId = claims!.claims.sub as string;
   const now = new Date();
@@ -73,7 +76,9 @@ export default async function AnimacionPage({ params }: { params: Promise<{ id: 
         style={{ width: '100%', maxWidth: big ? 360 : 220, aspectRatio: '9 / 16', borderRadius: 14, background: PALETTES.neon.bg, alignSelf: 'center' }} />
     ) : (
       <div className="muted" style={{ width: '100%', maxWidth: big ? 360 : 220, aspectRatio: '9 / 16', borderRadius: 14, border: '1px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: 12, fontSize: 13, alignSelf: 'center' }}>
-        {r.status === 'failed' ? `Ha fallado${r.error ? `: ${r.error.slice(0, 120)}` : ''}` : r.status === 'running' ? 'Poniendo voz y dibujando… (2-4 min)' : STATUS_LABEL[r.status]}
+        {r.status === 'failed' ? `Ha fallado${r.error ? `: ${r.error.slice(0, 120)}` : ''}`
+          : r.status === 'running' || r.status === 'queued' ? <AnimProgress id={r.id} status={r.status} progress={r.progress ?? 0} stage={r.stage} />
+          : STATUS_LABEL[r.status]}
       </div>
     );
 
@@ -85,7 +90,9 @@ export default async function AnimacionPage({ params }: { params: Promise<{ id: 
         <span className="eyebrow">Vídeo animado</span>
         <h1 style={{ fontSize: 24 }}>{root.topic}</h1>
       </header>
-      <AutoRefresh active={busy} everyMs={8000} label="Generando…" />
+      {/* El progreso se actualiza cada 2 s; la página entera, cada 30 s por si acaso. */}
+      <AutoRefresh active={busy} everyMs={30000} />
+      <ProgressPoller ids={all.filter((r) => r.status === 'queued' || r.status === 'running').map((r) => r.id)} />
 
       {root.status === 'guiones' ? (
         <ScriptEditor id={root.id} speeches={root.speeches ?? []} voices={voices} voice={root.voice ?? profile?.default_voice ?? DEFAULT_VOICE.hombre} />

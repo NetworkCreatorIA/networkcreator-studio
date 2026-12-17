@@ -599,7 +599,19 @@ async function renderAnimationJob({ animation_id }) {
   const { data: an, error } = await supabase.from('studio_animations').select('*').eq('id', animation_id).single();
   if (error) throw error;
   if (!an.script?.length || !an.voice || !an.plan) throw new Error('A la animación le falta el guion, la voz o el plan');
-  await supabase.from('studio_animations').update({ status: 'running', error: null }).eq('id', an.id);
+  await supabase.from('studio_animations').update({ status: 'running', error: null, progress: 2, stage: 'Empezando' }).eq('id', an.id);
+  // Progreso en vivo para la app: voz 0-15 %, dibujo 15-80 %, vídeo 80-85 %, mezcla 85-95 %, subida 95-100 %.
+  let lastP = 2;
+  let lastAt = 0;
+  let lastStage = '';
+  const progress = (p, stage) => {
+    const pct = Math.max(lastP, Math.min(99, Math.round(p)));
+    if (stage === lastStage && (pct - lastP < 2 || Date.now() - lastAt < 1500)) return;
+    lastP = pct;
+    lastAt = Date.now();
+    lastStage = stage;
+    supabase.from('studio_animations').update({ progress: pct, stage }).eq('id', an.id).then(() => {}, () => {});
+  };
   const dir = await mkdtemp(path.join(tmpdir(), 'studio-anim-'));
   try {
     const v = an.variant ?? {};
@@ -607,6 +619,7 @@ async function renderAnimationJob({ animation_id }) {
     let voId = an.voiceover_id;
     let vo = voId ? (await supabase.from('studio_voiceovers').select('*').eq('id', voId).maybeSingle()).data : null;
     if (vo?.status !== 'ready') {
+      progress(5, 'Poniendo la voz');
       const ins = await supabase
         .from('studio_voiceovers')
         .insert({ user_id: an.user_id, voice: an.voice, lines: an.script, speed: an.speed, purpose: 'animacion' })
@@ -626,7 +639,9 @@ async function renderAnimationJob({ animation_id }) {
 
     // 2. Tablero.
     const board = boardHtml(an.plan, timings, { paleta: v.paleta, subtitulos: v.subtitulos, final: v.final });
-    const video = await renderBoard(board, { dir });
+    progress(15, 'Dibujando las escenas');
+    const video = await renderBoard(board, { dir, onProgress: (f) => progress(15 + f * 65, 'Dibujando las escenas') });
+    progress(85, 'Mezclando voz, música y sonidos');
 
     // 3. Mezcla + control de audio (hasta 3 intentos: más música si hay huecos, otra pista si la música los tiene).
     const voiceLufs = Number((await measureLoudness(voiceFile).catch(() => null))?.input_i);
@@ -655,6 +670,7 @@ async function renderAnimationJob({ animation_id }) {
         startS: await musicStartFor(musicFile, board.duration + 1),
         gainDb: animMusicGain(voiceLufs, await trackLoudness(musicFile), extraDb),
       };
+      progress(85 + attempt * 3, attempt ? 'Ajustando el audio' : 'Mezclando voz, música y sonidos');
       await mixAnimation({ video, voice: voiceFile, music, sfx, durationS: board.duration, out: output, tmp: path.join(dir, `mix${attempt}`) });
       qc = await checkAudio(output, { music: { file: music.file, startS: music.startS }, voice: true });
       if (qc.ok) break;
@@ -666,12 +682,13 @@ async function renderAnimationJob({ animation_id }) {
       throw new Error(`revisar_audio: ${qc.problems.join(' · ')}`);
     }
     const outPath = `${an.user_id}/animaciones/${an.id}.mp4`;
+    progress(95, 'Guardando el vídeo');
     const up = await supabase.storage.from(BUCKET).upload(outPath, await readFile(output), { contentType: 'video/mp4', upsert: true });
     if (up.error) throw up.error;
     await supabase
       .from('studio_animations')
       .update({
-        status: 'ready', output_path: outPath, duration_s: +board.duration.toFixed(2),
+        status: 'ready', output_path: outPath, duration_s: +board.duration.toFixed(2), progress: 100, stage: null,
         variant: { ...v, qc: { ok: true, lufs: qc.I, tp: qc.tp }, sonidos: sfx.length },
       })
       .eq('id', an.id);
