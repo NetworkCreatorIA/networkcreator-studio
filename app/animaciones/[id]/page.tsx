@@ -5,6 +5,9 @@ import AutoRefresh from '@/app/AutoRefresh';
 import { VOICES, DEFAULT_VOICE, OWN_PREFIX, voiceById } from '@/lib/voices';
 import { PALETTES, STATUS_LABEL, type AnimVariant } from '@/lib/animation';
 import { ScriptEditor, VersionActions, VariantButtons } from '../AnimClient';
+import AnimSchedule, { AnimUnschedule } from '../AnimSchedule';
+import { takenSlots } from '@/lib/schedule-db';
+import { localDate, DEFAULT_TZ } from '@/lib/schedule';
 
 const BUCKET = 'studio-clips';
 const PALETTE_NAME: Record<string, string> = { neon: 'neón', crema: 'crema', blanco: 'blanco' };
@@ -12,6 +15,7 @@ const PALETTE_NAME: Record<string, string> = { neon: 'neón', crema: 'crema', bl
 type Row = {
   id: string; topic: string; status: string; speeches: { titulo: string; lineas: string[] }[]; script: string[] | null;
   voice: string | null; variant: Partial<AnimVariant> & { qc?: { ok?: boolean } }; output_path: string | null; error: string | null; duration_s: number | null;
+  scheduled_for: string | null;
 };
 
 function describe(v: Row['variant'], voice: string | null) {
@@ -30,12 +34,16 @@ export default async function AnimacionPage({ params }: { params: Promise<{ id: 
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const supabase = await createClient();
-  const cols = 'id, topic, status, speeches, script, voice, variant, output_path, error, duration_s';
-  const [{ data: an }, { data: kids }, { data: profile }, { data: own }] = await Promise.all([
+  const cols = 'id, topic, status, speeches, script, voice, variant, output_path, error, duration_s, scheduled_for';
+  const { data: claims } = await supabase.auth.getClaims();
+  const userId = claims!.claims.sub as string;
+  const now = new Date();
+  const [{ data: an }, { data: kids }, { data: profile }, { data: own }, taken] = await Promise.all([
     supabase.from('studio_animations').select(`${cols}, parent_id`).eq('id', id).maybeSingle(),
     supabase.from('studio_animations').select(cols).eq('parent_id', id).order('created_at'),
-    supabase.from('studio_profiles').select('default_voice').maybeSingle(),
+    supabase.from('studio_profiles').select('default_voice, daily_limit').maybeSingle(),
     supabase.from('studio_voices').select('id, name').eq('status', 'ready'),
+    takenSlots(supabase, userId, new Date(now.getTime() - 24 * 3600 * 1000)),
   ]);
   if (!an) notFound();
   const root = an as Row & { parent_id: string | null };
@@ -48,6 +56,12 @@ export default async function AnimacionPage({ params }: { params: Promise<{ id: 
     for (const s of data ?? []) if (s.path && s.signedUrl) signed.set(s.path, s.signedUrl);
   }
   const busy = all.some((r) => r.status === 'queued' || r.status === 'running');
+  const approved = all.filter((r) => r.status === 'approved' && r.output_path)
+    .map((r) => ({ id: r.id, label: r === root ? 'Primera versión' : `Variante ${(r.variant?.i ?? 0) + 1} · ${describe(r.variant ?? {}, r.voice)}` }));
+  const scheduled = all.filter((r) => r.status === 'scheduled' && r.scheduled_for).map((r) => r.scheduled_for as string).sort();
+  const nextLabel = scheduled[0]
+    ? new Intl.DateTimeFormat('es-ES', { timeZone: DEFAULT_TZ, weekday: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(scheduled[0]))
+    : null;
   const voices = [
     ...(own ?? []).map((v) => ({ id: `${OWN_PREFIX}${v.id}`, label: `Mi voz · ${v.name}` })),
     ...VOICES.map((v) => ({ id: v.id, label: `${v.label} (${v.accent})` })),
@@ -81,11 +95,15 @@ export default async function AnimacionPage({ params }: { params: Promise<{ id: 
             <span className="eyebrow">Primera versión</span>
             {video(root, true)}
             <p className="muted" style={{ margin: 0, fontSize: 13, textAlign: 'center' }}>{describe(root.variant ?? {}, root.voice)}</p>
-            {['ready', 'approved', 'failed'].includes(root.status) && !root.parent_id && (
+            {['ready', 'approved', 'scheduled', 'published', 'failed'].includes(root.status) && !root.parent_id && (
               <VersionActions id={root.id} canTen={root.status !== 'failed' && children.length === 0} />
             )}
             <VariantButtons id={root.id} status={root.status} />
           </section>
+          {!root.parent_id && <AnimUnschedule rootId={root.id} count={scheduled.length} next={nextLabel} />}
+          {!root.parent_id && (
+            <AnimSchedule rootId={root.id} approved={approved} today={localDate(now)} taken={taken} dailyLimit={profile?.daily_limit ?? 0} />
+          )}
           {root.script && (
             <details className="card">
               <summary style={{ cursor: 'pointer' }}>Guion</summary>

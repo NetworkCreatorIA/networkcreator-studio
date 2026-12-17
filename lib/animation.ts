@@ -213,7 +213,7 @@ export function normalizePlan(plan: Partial<ScenePlan> | null | undefined, lines
 }
 
 export const STATUS_LABEL: Record<string, string> = {
-  guiones: 'Elige el guion', queued: 'En cola', running: 'Generando…', ready: 'Lista', failed: 'Ha fallado', approved: 'Aprobada', discarded: 'Descartada',
+  guiones: 'Elige el guion', queued: 'En cola', running: 'Generando…', ready: 'Lista', failed: 'Ha fallado', approved: 'Aprobada', discarded: 'Descartada', scheduled: 'Programada', published: 'Publicada',
 };
 
 // --- Las 10 variantes (Kit 03 §8) --------------------------------------------------

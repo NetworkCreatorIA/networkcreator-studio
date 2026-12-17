@@ -7,6 +7,7 @@ import { projectName, projectStage, type VariantCounts } from '@/lib/project';
 import { FONT_SETS, isAccent, isFont, isInk, isPosition, normalizeLayout, type AccentKey } from '@/lib/look';
 import { isTranscript } from '@/lib/transcript';
 import Nav from '@/app/Nav';
+import { takenSlots } from '@/lib/schedule-db';
 import AutoRefresh from '@/app/AutoRefresh';
 import ProjectProgress from './ProjectProgress';
 import AutoGenerate from '@/app/biblioteca/AutoGenerate';
@@ -73,7 +74,7 @@ export default async function ProyectoPage({ params }: { params: { id: string } 
   const takeRows = (takeData ?? []) as TakeRow[];
 
   const now = new Date();
-  const [{ count: before }, { data: profile }, { data: vrows }, { data: takenRows }] = await Promise.all([
+  const [{ count: before }, { data: profile }, { data: vrows }, taken] = await Promise.all([
     supabase.from('studio_clips').select('id', { count: 'exact', head: true }).is('take_of', null).lte('created_at', clip.created_at),
     supabase.from('studio_profiles').select('plan, daily_limit, content_description, topics, tone').eq('user_id', userId).maybeSingle(),
     supabase
@@ -82,12 +83,7 @@ export default async function ProyectoPage({ params }: { params: { id: string } 
       .eq('clip_id', clip.id)
       .order('created_at', { ascending: true })
       .limit(60),
-    supabase
-      .from('studio_variants')
-      .select('scheduled_for')
-      .not('scheduled_for', 'is', null)
-      .gte('scheduled_for', new Date(now.getTime() - 24 * 3600 * 1000).toISOString())
-      .limit(5000),
+    takenSlots(supabase, userId, new Date(now.getTime() - 24 * 3600 * 1000)),
   ]);
 
   const variants = (vrows ?? []) as Variant[];
@@ -154,7 +150,6 @@ export default async function ProyectoPage({ params }: { params: { id: string } 
   const scene = variants.map((v) => v.params?.scene).find((x): x is string => typeof x === 'string' && x.length > 0) ?? null;
   const planned = variants.filter((v) => v.scheduled_for).sort((a, b) => a.scheduled_for!.localeCompare(b.scheduled_for!));
   const limit = profile?.daily_limit ?? 0;
-  const taken = (takenRows ?? []).map((t) => new Date(t.scheduled_for as string).getTime());
   const suggestion = toReview.length ? suggestStart({ taken, n: toReview.length, dailyLimit: limit, now }) : null;
 
   // Tomas: numeradas por orden de grabación; se enseñan en el orden del montaje.

@@ -5,6 +5,7 @@ import { requireUser } from '@/utils/auth';
 import { createAdminClient } from '@/utils/supabase/admin';
 import { addDays, checkPlan, intervalSlots, localDate, INTERVALS } from '@/lib/schedule';
 import { cleanTitle } from '@/lib/project';
+import { takenSlots } from '@/lib/schedule-db';
 import { cleanPhrase, parseStyle, isAccent, isFont, isInk, isPosition, type AccentKey, type FontKey, type InkKey, type PositionKey } from '@/lib/look';
 
 export type ScheduleInput = {
@@ -48,7 +49,7 @@ export async function scheduleProject(input: ScheduleInput): Promise<ActionResul
   if (!(limit > 0)) return { ok: false, error: 'Activa un plan para programar tus vídeos.' };
 
   const admin = createAdminClient();
-  const [{ data: rows }, { data: taken }] = await Promise.all([
+  const [{ data: rows }, taken] = await Promise.all([
     admin
       .from('studio_variants')
       .select('id')
@@ -57,13 +58,7 @@ export async function scheduleProject(input: ScheduleInput): Promise<ActionResul
       .eq('status', 'ready')
       .is('scheduled_for', null)
       .in('id', ids),
-    admin
-      .from('studio_variants')
-      .select('scheduled_for')
-      .eq('user_id', userId)
-      .not('scheduled_for', 'is', null)
-      .gte('scheduled_for', new Date(now.getTime() - 24 * 3600 * 1000).toISOString())
-      .limit(5000),
+    takenSlots(admin, userId, new Date(now.getTime() - 24 * 3600 * 1000)),
   ]);
   const valid = new Set((rows ?? []).map((r) => r.id));
   const order = ids.filter((id) => valid.has(id));
@@ -72,7 +67,7 @@ export async function scheduleProject(input: ScheduleInput): Promise<ActionResul
   const slots = intervalSlots(date, startMin, everyMin, order.length);
   const problem = checkPlan({
     slots,
-    taken: (taken ?? []).map((t) => new Date(t.scheduled_for as string).getTime()),
+    taken,
     dailyLimit: limit,
     now,
   });

@@ -24,6 +24,11 @@ type Row = {
   status: string;
   output_path: string | null;
   scheduled_for: string;
+  anim?: { root: string; label: string };
+};
+type AnimRow = {
+  id: string; topic: string; caption: string | null; hashtags: string[]; status: string; output_path: string | null;
+  scheduled_for: string; parent_id: string | null; variant: { i?: number } | null;
 };
 
 export default async function CalendarioPage({ searchParams }: { searchParams: { dia?: string } }) {
@@ -37,7 +42,9 @@ export default async function CalendarioPage({ searchParams }: { searchParams: {
   const days = Array.from({ length: DAYS }, (_, i) => addDays(today, i));
   const day = searchParams.dia && /^\d{4}-\d{2}-\d{2}$/.test(searchParams.dia) && days.includes(searchParams.dia) ? searchParams.dia : today;
 
-  const [{ data: rows }, { count: working }] = await Promise.all([
+  const from = localToUtc(today, 0).toISOString();
+  const to = localToUtc(addDays(today, DAYS), 0).toISOString();
+  const [{ data: rows }, { count: working }, { data: anims }, { count: animWorking }] = await Promise.all([
     supabase
       .from('studio_variants')
       .select('id, params, caption, hashtags, status, output_path, scheduled_for, clip:studio_clips(kind)')
@@ -46,8 +53,21 @@ export default async function CalendarioPage({ searchParams }: { searchParams: {
       .order('scheduled_for', { ascending: true })
       .limit(1500),
     supabase.from('studio_variants').select('id', { count: 'exact', head: true }).in('status', ['queued', 'rendering']),
+    supabase
+      .from('studio_animations')
+      .select('id, topic, caption, hashtags, status, output_path, scheduled_for, parent_id, variant')
+      .gte('scheduled_for', from)
+      .lt('scheduled_for', to)
+      .limit(1500),
+    supabase.from('studio_animations').select('id', { count: 'exact', head: true }).in('status', ['queued', 'running']),
   ]);
-  const all = (rows ?? []) as Row[];
+  const animRows: Row[] = ((anims ?? []) as AnimRow[]).map((a) => ({
+    id: a.id, params: null, clip: null, caption: a.caption, hashtags: a.hashtags ?? [], status: a.status,
+    output_path: a.output_path, scheduled_for: a.scheduled_for,
+    anim: { root: a.parent_id ?? a.id, label: a.topic },
+  }));
+  const all = [...((rows ?? []) as Row[]), ...animRows].sort((a, b) => a.scheduled_for.localeCompare(b.scheduled_for));
+  const busy = (working ?? 0) + (animWorking ?? 0);
   const perDay = new Map<string, Row[]>();
   for (const r of all) {
     const d = localDate(new Date(r.scheduled_for));
@@ -70,7 +90,7 @@ export default async function CalendarioPage({ searchParams }: { searchParams: {
   return (
     <main className="wrap">
       <Nav active="calendario" />
-      <AutoRefresh active={(working ?? 0) > 0} everyMs={15000} label={`Montando ${working} vídeo${working === 1 ? '' : 's'}…`} />
+      <AutoRefresh active={busy > 0} everyMs={15000} label={`Montando ${busy} vídeo${busy === 1 ? '' : 's'}…`} />
       <section style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
         <h1 style={{ fontSize: 28 }}>Calendario</h1>
         <p className="muted" style={{ margin: 0, fontSize: 14 }}>
@@ -132,14 +152,19 @@ export default async function CalendarioPage({ searchParams }: { searchParams: {
                     <video src={url} muted playsInline preload="metadata" controls style={{ width: 90, aspectRatio: '9 / 16', borderRadius: 10, background: '#000', flex: 'none' }} />
                   )}
                   <span style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0, flex: 1 }}>
+                    {v.anim && (
+                      <a href={`/animaciones/${v.anim.root}`} style={{ fontWeight: 600, fontSize: 14, color: 'var(--text)', textDecoration: 'none' }}>
+                        <span style={{ color: '#8fd0ff' }}>Vídeo animado</span> · {v.anim.label}
+                      </a>
+                    )}
                     {v.params?.phrase && <span style={{ fontWeight: 600, fontSize: 14 }}>{v.params.phrase}</span>}
                     <span className="muted" style={{ fontSize: 12, whiteSpace: 'pre-wrap' }}>{caption}</span>
-                    <TrendAudioHint
+                    {!v.anim && <TrendAudioHint
                       audio={isTrendAudio(v.params?.trend_audio) ? v.params.trend_audio : null}
                       kind={kindOf(v)}
                       music={isTrendAudio(v.params?.trend_audio) ? null : v.params?.music ?? null}
                       sceneAtDrop={Boolean(v.params?.drop_scene)}
-                    />
+                    />}
                     <span style={{ display: 'flex', gap: 10, fontSize: 12 }}>
                       <span className="muted">{STATUS[v.status] ?? v.status}</span>
                       {url && <a href={`${url}&download=`} style={{ color: '#b6a6ff' }}>Descargar</a>}
