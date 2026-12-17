@@ -18,3 +18,9 @@ test('copiesText: 5 palabras seguidas del original = copia', () => {
   assert.equal(copiesText('Me verás entrenando a las seis, nunca quejándote del frío', orig), false);
   assert.equal(copiesText('corto', orig), false);
 });
+
+import { prepareScript } from './animation.ts';
+test('prepareScript: «Mándaselo» y «Guárdalo» cuentan como CTA (no se añade otro)', () => {
+  assert.equal(prepareScript('Uno.\nMándaselo a ese amigo que quiere empezar.').lines.at(-1), 'Mándaselo a ese amigo que quiere empezar.');
+  assert.equal(prepareScript('Uno dos tres.\nGuárdalo para luego.').lines.at(-1), 'Guárdalo para luego.');
+});

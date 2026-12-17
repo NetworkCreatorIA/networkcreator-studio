@@ -71,7 +71,7 @@ export default async function ReferenciaPage({ params }: { params: Promise<{ id:
 
       {versions.length > 0 && f && (
         <section style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <h2 style={{ fontSize: 17, margin: 0 }}>Tus 3 versiones</h2>
+          <h2 style={{ fontSize: 17, margin: 0 }}>{versions.length === 1 ? "Tu versión" : `Tus ${versions.length} versiones`}</h2>
           <p className="muted" style={{ margin: 0, fontSize: 13 }}>Misma estructura, tus palabras. Elige una y cómo quieres hacerla.</p>
           {versions.map((v, i) => <VersionCard key={i} id={ref.id} index={i} v={v} formato={f.formato} />)}
         </section>

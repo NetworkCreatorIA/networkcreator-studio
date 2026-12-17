@@ -117,7 +117,7 @@ export function prepareScript(raw: string): PreparedScript {
   const warnings: string[] = [];
   let addedCta = false;
   const last = (lines[lines.length - 1] ?? '').toLowerCase();
-  if (lines.length && !/(env[ií]a|comp[aá]rt|manda|guarda|p[aá]sa(se)?lo)/.test(last)) {
+  if (lines.length && !/(env[ií]a|comp[aá]rt|m[aá]nda|gu[aá]rda|p[aá]sa(se)?lo)/.test(last)) {
     lines.push(CTA_DEFAULT);
     addedCta = true;
   }
