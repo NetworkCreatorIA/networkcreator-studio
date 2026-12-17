@@ -61,3 +61,12 @@ test('bestMusicStart: pista corta o vacía → 0', () => {
   assert.equal(bestMusicStart([], 10), 0);
   assert.equal(bestMusicStart(Array(20).fill(0.3), 10), 0); // 10 s de pista para 10 s de vídeo
 });
+
+test('golpe de la música en el segundo X del vídeo: empieza para que su golpe caiga ahí', async () => {
+  const { dropMusicStart } = await import('./music.mjs');
+  // 0,5 s por valor: flojo hasta el segundo 10 y fuerte desde ahí.
+  const rms = [...Array(20).fill(0.05), ...Array(40).fill(0.4)];
+  assert.equal(dropMusicStart(rms, 3, 8), 7); // golpe en el 10 → empieza en el 7
+  assert.equal(dropMusicStart(rms, 12, 8), null); // no da para tanto
+  assert.equal(dropMusicStart(Array(60).fill(0.3), 3, 8), null); // sin golpe claro
+});

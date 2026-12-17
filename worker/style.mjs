@@ -350,8 +350,18 @@ export function talkingAss({ chunks, accent = ACCENTS.amarillo, ink = INKS.blanc
  * - fondo: "acercar" (100 → 108 % lento), "golpe" (112 → 100 % al empezar) o "alejar".
  */
 /** Tramos en que un vídeo hablando salta al 110 % (cada dos frases). Puro. */
-export function zoomWindows(chunks = []) {
+export function zoomWindows(chunks = [], everyS = null) {
   const wins = [];
+  if (Number(everyS) > 0) {
+    // Patrón del radar: un salto cada everyS segundos (como poco), en el inicio de una frase.
+    let last = -Infinity;
+    for (let i = 0; i < chunks.length && wins.length < 60; i++) {
+      const a = chunks[i].start;
+      const b = chunks[i].end;
+      if (a >= 1.2 && b > a && a - last >= everyS) { wins.push([a, b]); last = a; }
+    }
+    return wins;
+  }
   for (let i = 2; i < chunks.length && wins.length < 60; i += 4) {
     const a = chunks[i].start;
     const b = chunks[Math.min(i + 1, chunks.length - 1)].end;
@@ -360,10 +370,10 @@ export function zoomWindows(chunks = []) {
   return wins;
 }
 
-export function zoomExpr({ kind, motion = 'acercar', chunks = [], durationS = 10 }) {
+export function zoomExpr({ kind, motion = 'acercar', chunks = [], durationS = 10, everyS = null }) {
   const D = Math.max(0.5, +durationS.toFixed(3));
   if (kind === 'talking') {
-    const wins = zoomWindows(chunks).map(([a, b]) => `between(t,${a.toFixed(2)},${b.toFixed(2)})`);
+    const wins = zoomWindows(chunks, everyS).map(([a, b]) => `between(t,${a.toFixed(2)},${b.toFixed(2)})`);
     const jumps = wins.length ? `+0.1*(${wins.join('+')})` : '';
     return `min(1.12,1+0.08*pow(max(0,1-t/1.2),2)${jumps})`;
   }

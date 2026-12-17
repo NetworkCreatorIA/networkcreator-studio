@@ -20,7 +20,7 @@ import { planSfx, sfxFiles } from './sfx.mjs';
 import { checkAudio } from './audiocheck.mjs';
 import { sceneTheme } from './scenes.mjs';
 import { planScenes, cleanIdea } from '../lib/scenes.ts';
-import { createMusicPicker, musicStartFor } from './music.mjs';
+import { createMusicPicker, musicStartFor, musicDropStartFor } from './music.mjs';
 import { planCuts, remapWords, mapTime, totalLength } from '../lib/cuts.ts';
 import { trimWindow, mergeWords } from '../lib/takes.ts';
 import { assembleTakes, middleWindow, planCutList, buildSequence } from './takes.mjs';
@@ -55,7 +55,7 @@ async function facesOf(key, file, durationS, id) {
 }
 
 /** Montaje de una variante a partir de las tomas de fondo de un proyecto. */
-async function brollSequence(clip, h, targetS, dir, firstCutS = null) {
+async function brollSequence(clip, h, targetS, dir, firstCutS = null, rhythm = {}) {
   const ids = (Array.isArray(clip.takes_order) ? clip.takes_order : []).filter((s) => s && !s.skip).map((s) => s.id);
   const { data: takes, error } = await supabase
     .from('studio_clips')
@@ -65,7 +65,7 @@ async function brollSequence(clip, h, targetS, dir, firstCutS = null) {
   if (error) throw error;
   const ok = (takes ?? []).filter((t) => t.status === 'ready' && Number(t.duration_s) > 0);
   if (!ok.length) throw new Error('El proyecto no tiene tomas que usar');
-  const plan = planCutList({ takes: ok.map((t) => ({ id: t.id, durationS: Number(t.duration_s) })), h, targetS, firstCutS });
+  const plan = planCutList({ takes: ok.map((t) => ({ id: t.id, durationS: Number(t.duration_s) })), h, targetS, firstCutS, ...rhythm });
   const files = new Map();
   for (const sg of plan.segments) {
     if (files.has(sg.id)) continue;
@@ -99,16 +99,22 @@ async function renderJob({ variant_id }) {
     const trend = p.trend_audio && typeof p.trend_audio === 'object' && p.trend_audio.nombre ? p.trend_audio : null;
     const dropS = trend && Number(trend.drop_s) > 0 ? Number(trend.drop_s) : null;
     const muted = Boolean(trend) && clip.kind === 'broll';
+    // Patrón de edición del radar (lib/patterns.ts): duración, ritmo de cortes, transición y música.
+    const pat = p.patron && typeof p.patron === 'object' ? p.patron : {};
+    const patTarget = Number(pat.target_s) >= 3 ? Math.min(90, Number(pat.target_s)) : null;
+    const patEvery = Number(pat.cut_every_s) >= 0.3 ? Number(pat.cut_every_s) : null;
+    const patTransition = typeof pat.transition === 'string' ? pat.transition : null;
     // Clips de fondo mezclados: cada variante es un montaje distinto de las tomas
     // (una sola toma, o varias en otro orden con cortes y alguna transición).
     let input;
     let cuts = [];
     let mixed = null;
     if (clip.is_montage && clip.kind === 'broll') {
-      const target = p.phrase ? Math.max(5, readingSeconds(p.phrase) * 0.9) : 8;
+      const target = patTarget ?? (p.phrase ? Math.max(5, readingSeconds(p.phrase) * 0.9) : 8);
       // El montaje va a la velocidad del ritmo elegido: el golpe del vídeo final está en dropS × velocidad.
       const speed = PACE_SPEED[p.pace] ?? 1;
-      mixed = await brollSequence(clip, hashOf(variant.id) >>> 3, target, dir, dropS ? dropS * speed : null);
+      mixed = await brollSequence(clip, hashOf(variant.id) >>> 3, target, dir, dropS ? dropS * speed : null,
+        { cutEveryS: patEvery ? patEvery * speed : null, transition: patTransition });
       input = mixed.output;
       cuts = mixed.cuts;
     } else {
@@ -138,7 +144,7 @@ async function renderJob({ variant_id }) {
     let autoPosition = null;
     // Frase sobre clip: el vídeo dura algo menos de lo que se tarda en leer el
     // texto (≈ 3 palabras/s), así se ve dos veces. Nunca menos de 5 s.
-    const maxOutS = clip.kind === 'broll' && p.phrase ? Math.max(5, readingSeconds(p.phrase) * 0.9) : 0;
+    const maxOutS = clip.kind === 'broll' ? (patTarget ?? (p.phrase ? Math.max(5, readingSeconds(p.phrase) * 0.9) : 0)) : 0;
     // Formato B (franja negra arriba con el título): el vídeo baja.
     const band = p.phrase && effectiveLayout(p.phrase, look.layout) === 'franja' ? BAND_H : 0;
     if (clip.kind === 'broll') {
@@ -181,11 +187,14 @@ async function renderJob({ variant_id }) {
         const ass = talkingAss({ chunks: subs, accent: look.accent, ink: look.ink, font: look.font, hook: p.phrase || null, hookKeyword: p.keyword, hookLayout: look.layout, hookS, face });
         textAss = () => ass;
       }
-      zoom = zoomExpr({ kind: 'talking', chunks });
-      zoomJumps = zoomWindows(chunks).map(([a]) => a);
+      zoom = zoomExpr({ kind: 'talking', chunks, everyS: patEvery });
+      zoomJumps = zoomWindows(chunks, patEvery).map(([a]) => a);
       // Uno de cada tres saltos se hace con desenfoque de 0,2 s; el resto, corte seco.
+      // Patrón del radar: «desenfoque» → todos; «corte» → ninguno.
       const hb = hashOf(variant.id) >>> 13;
-      if (p.blur !== false) blurAt = zoomJumps.filter((_, i) => (hb + i) % 3 === 0);
+      if (p.blur !== false && patTransition !== 'corte') {
+        blurAt = patTransition === 'desenfoque' ? [...zoomJumps] : zoomJumps.filter((_, i) => (hb + i) % 3 === 0);
+      }
       spoken = chunks.flatMap((c) => c.words ?? []);
       // Ilustrar lo que se dice: tarjetas animadas bajo el pecho cuando nombra algo concreto.
       // Con la franja del formato B los subtítulos bajan a esa zona: ahí no caben.
@@ -247,6 +256,7 @@ async function renderJob({ variant_id }) {
 
     // La música empieza en su parte con energía (según lo que dure el vídeo).
     let musicStartS = 0;
+    let musicDropDone = false;
     let musicGainDb = -12;
     let voiceLufs = null;
     if (music) {
@@ -258,6 +268,12 @@ async function renderJob({ variant_id }) {
       const speed = clip.kind === 'broll' ? PACE_SPEED[p.pace] ?? 1 : 1;
       const need = segments ? totalLength(segments) : durationS / speed;
       musicStartS = await musicStartFor(music, need + 2);
+      // Patrón: el golpe de la música en el segundo X del vídeo (si la pista tiene un golpe claro).
+      if (Number(pat.music_drop_s) > 0) {
+        const delay = clip.kind === 'talking' ? Number(pat.music_in_s) || 0 : 0;
+        const at = await musicDropStartFor(music, Number(pat.music_drop_s) - delay, need - delay + 1);
+        if (at !== null) { musicStartS = at; musicDropDone = true; }
+      }
     }
 
     // Efectos de sonido (solo dentro del render; ver sfx.mjs).
@@ -275,6 +291,7 @@ async function renderJob({ variant_id }) {
     await renderVariant({
       input, output, kind: clip.kind, music, color: p.color, pace: p.pace, textAss, overlays, segments, musicStartS, musicGainDb,
       zoom, startFrac: mixed ? 0 : look.startFrac, band, maxOutS, sfx, scenes, sceneLook, report, blurAt, endCard, muted,
+      musicDelayS: music && clip.kind === 'talking' ? Number(pat.music_in_s) || 0 : 0,
     });
     // Control de audio del kit (revisar_audio): con alguna ✗ el vídeo no se entrega. El trabajo
     // se reintenta (otra pista de música al azar) y, si sigue fallando, la variante queda fallida.
@@ -309,6 +326,7 @@ async function renderJob({ variant_id }) {
       ...(blurAt.length ? { blurs: blurAt.length } : {}),
       ...(dropDone ? { drop_scene: { at: dropS, how: dropDone } } : {}),
       ...(trend ? { trend_mix: muted ? 'mudo' : 'voz' } : {}),
+      ...(musicDropDone ? { patron_drop_ok: true } : {}),
       qc: { ok: true, lufs: Number.isFinite(qc.I) ? qc.I : null, tp: Number.isFinite(qc.tp) ? qc.tp : null },
       ...(mixed ? { edit: { mode: mixed.mode, takes: mixed.segments.length, transitions: mixed.transitions.filter((t) => t[0] !== 'cut').map((t) => t[0]) } } : {}),
     };

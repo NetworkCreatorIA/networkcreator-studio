@@ -41,13 +41,14 @@ type Variant = {
     end_card_done?: boolean;
     trend_audio?: unknown;
     drop_scene?: { at: number; how: string } | null;
+    grupo_patron?: 'patron' | 'prueba';
   } | null;
   status: string;
   output_path: string | null;
   scheduled_for: string | null;
 };
 
-const TRANSITION_NAME: Record<string, string> = { fade: 'fundido', smoothleft: 'deslizar', zoomin: 'zoom', fadewhite: 'destello', hblur: 'desenfoque' };
+const TRANSITION_NAME: Record<string, string> = { fade: 'fundido', smoothleft: 'deslizar', zoomin: 'zoom', fadewhite: 'destello', hblur: 'desenfoque', fadeblack: 'negro' };
 
 const STEPS = ['Subido', 'Montando', 'Revisar', 'Programado'] as const;
 
@@ -118,7 +119,8 @@ export default async function ProyectoPage({ params }: { params: { id: string } 
     const n = Array.isArray(p.illustrated) ? p.illustrated.length : 0;
     const anim = n ? `${n} ${n === 1 ? 'animación' : 'animaciones'} (${[...new Set(p.illustrated!.map((x) => SCENE_NAME[x.type] ?? x.type))].join(', ')})` : null;
     const fx = [typeof p.blurs === 'number' && p.blurs > 0 ? `${p.blurs} desenfoque${p.blurs === 1 ? '' : 's'}` : null, p.end_card_done ? 'tarjeta final' : null].filter(Boolean).join(', ') || null;
-    return [edit, anim, fx, f ? `letra ${FONT_SETS[f].label.toLowerCase()}` : null, p.color, isTrendAudio(p.trend_audio) ? null : p.music ?? 'sin música', p.subs ? `subs ${p.subs}` : p.pace].filter(Boolean).join(' · ');
+    const grp = p.grupo_patron === 'patron' ? 'patrón del radar' : p.grupo_patron === 'prueba' ? 'prueba: formato que sube' : null;
+    return [grp, edit, anim, fx, f ? `letra ${FONT_SETS[f].label.toLowerCase()}` : null, p.color, isTrendAudio(p.trend_audio) ? null : p.music ?? 'sin música', p.subs ? `subs ${p.subs}` : p.pace].filter(Boolean).join(' · ');
   };
 
   const toReview: ReviewVideo[] = variants

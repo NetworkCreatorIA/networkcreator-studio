@@ -66,6 +66,11 @@ function rng(seed) {
 
 // Transiciones: sobre todo cortes secos; a veces una suave. [nombre xfade, duración]
 const TRANSITIONS = [['cut', 0], ['cut', 0], ['cut', 0], ['fade', 0.3], ['smoothleft', 0.3], ['zoomin', 0.3], ['fadewhite', 0.2], ['hblur', 0.3]];
+/** Transición pedida por un patrón del radar → la de FFmpeg con su duración («negro»: 0,5 s a negro). */
+export const PATTERN_TRANSITIONS = {
+  corte: ['cut', 0], fundido: ['fade', 0.3], deslizar: ['smoothleft', 0.3], zoom: ['zoomin', 0.3],
+  destello: ['fadewhite', 0.2], desenfoque: ['hblur', 0.3], negro: ['fadeblack', 0.5],
+};
 
 /**
  * Montaje de una variante a partir de las tomas. Puro.
@@ -75,7 +80,7 @@ const TRANSITIONS = [['cut', 0], ['cut', 0], ['cut', 0], ['fade', 0.3], ['smooth
  * otras mezclan de 2 a 4 tomas en distinto orden.
  * Devuelve { mode, segments: [{ id, start, len }], transitions: [[nombre, dur]] }.
  */
-export function planCutList({ takes, h = 0, targetS = 8, firstCutS = null }) {
+export function planCutList({ takes, h = 0, targetS = 8, firstCutS = null, cutEveryS = null, transition = null }) {
   const usable = takes.filter((t) => t.durationS > 0.8);
   if (!usable.length) throw new Error('sin tomas que usar');
   const r = rng(h * 2246822519 + 3);
@@ -84,7 +89,9 @@ export function planCutList({ takes, h = 0, targetS = 8, firstCutS = null }) {
   const drop = Number(firstCutS);
   const dropOk = Number.isFinite(drop) && drop >= 1 && drop <= target - 1.2 &&
     usable.filter((t) => t.durationS >= 1.2).length >= 2 && usable.some((t) => t.durationS >= drop);
-  const single = !dropOk && (usable.length === 1 || r() < 0.3);
+  const every = Number(cutEveryS) >= 0.4 ? Number(cutEveryS) : null;
+  const pref = PATTERN_TRANSITIONS[transition] ?? null;
+  const single = !dropOk && !(every && usable.length > 1) && (usable.length === 1 || r() < 0.3);
   if (single) {
     const t = usable[(h >>> 4) % usable.length];
     const len = Math.min(t.durationS, target + 1);
@@ -96,8 +103,10 @@ export function planCutList({ takes, h = 0, targetS = 8, firstCutS = null }) {
     const j = Math.floor(r() * (i + 1));
     [order[i], order[j]] = [order[j], order[i]];
   }
-  const k = Math.min(order.length, 2 + Math.floor(r() * 3));
-  const per = Math.max(1.6, Math.min(4, target / k));
+  // Con ritmo de patrón (un corte cada «every» s), las tomas se repiten desde otro segundo si hacen falta.
+  const k = every ? Math.max(2, Math.min(30, Math.round(target / every))) : Math.min(order.length, 2 + Math.floor(r() * 3));
+  const per = every ?? Math.max(1.6, Math.min(4, target / k));
+  if (every) while (order.length < k) order.push(order[order.length % usable.length]);
   if (dropOk) {
     // La primera toma (una que llegue) dura justo hasta el golpe y entra la siguiente en seco.
     const first = order.findIndex((t) => t.durationS >= drop);
@@ -107,8 +116,14 @@ export function planCutList({ takes, h = 0, targetS = 8, firstCutS = null }) {
     const len = dropOk && i === 0 ? drop : Math.min(t.durationS, per);
     return { id: t.id, start: +((t.durationS - len) * r()).toFixed(3), len: +len.toFixed(3) };
   });
-  const transitions = segments.slice(1).map((_, i) =>
-    dropOk && i === 0 ? ['cut', 0] : TRANSITIONS[Math.floor(r() * TRANSITIONS.length) % TRANSITIONS.length]);
+  // Transición del patrón: en el primer cambio (el de la estructura «clip → 0,5 s a negro → montaje»);
+  // con ritmo rápido, el resto en seco al beat. El golpe del audio en tendencia va siempre en seco.
+  const transitions = segments.slice(1).map((_, i) => {
+    if (dropOk && i === 0) return ['cut', 0];
+    if (pref && i === (dropOk ? 1 : 0)) return pref;
+    if (every) return ['cut', 0];
+    return TRANSITIONS[Math.floor(r() * TRANSITIONS.length) % TRANSITIONS.length];
+  });
   return { mode: 'mix', segments, transitions, ...(dropOk ? { dropCutS: +drop.toFixed(3) } : {}) };
 }
 

@@ -269,3 +269,12 @@ test('redonda: en los vídeos hablando, los subtítulos salen palabra a palabra'
   assert.match(ev[2], /\\1c&H000DEBFC&.*CAMBIA$/);
   assert.match(ass, /Style: Small,Poppins,60,.*?,600,0,0,0,143,143,/);
 });
+
+test('saltos de zoom con ritmo de patrón: uno cada X s como poco, al empezar una frase', async () => {
+  const { zoomWindows } = await import('./style.mjs');
+  const chunks = Array.from({ length: 20 }, (_, i) => ({ start: i * 0.8, end: i * 0.8 + 0.7 }));
+  const w = zoomWindows(chunks, 2);
+  assert.ok(w.length >= 5);
+  for (let i = 1; i < w.length; i++) assert.ok(w[i][0] - w[i - 1][0] >= 2 - 1e-9);
+  assert.ok(w[0][0] >= 1.2);
+});

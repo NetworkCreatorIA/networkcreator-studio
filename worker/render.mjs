@@ -79,6 +79,7 @@ export function buildRenderArgs({
   blurAt = [], // transición con desenfoque: segundos del vídeo final en que el encuadre pasa borroso
   endCard = null, // tarjeta final: { logo, alpha } (logo blanco sobre #0A0A0A, END_CARD_S)
   muted = false, // fondo con audio en tendencia: mudo a propósito (pista de silencio, sin música ni efectos)
+  musicDelayS = 0, // patrón del radar: la música entra en este segundo del vídeo (antes, solo el resto)
 }) {
   if (kind !== 'broll' && kind !== 'talking') throw new Error(`kind inválido: ${kind}`);
   if (muted && (kind !== 'broll' || music)) throw new Error('solo un clip de fondo sin música puede salir mudo');
@@ -215,9 +216,12 @@ export function buildRenderArgs({
   const fadeOut = endCard ? END_CARD_S + 0.3 : Math.min(1.5, outDuration / 3);
   const fadeOutSt = Math.max(0, total - fadeOut).toFixed(3);
   const pad = endCard ? `,apad=whole_dur=${total}` : '';
+  const delay = Number(musicDelayS) > 0 && musicDelayS < outDuration - 1 ? +(+musicDelayS).toFixed(3) : 0;
   const musicChain = (fadeIn) =>
-    `[1:a]atrim=0:${total},asetpts=PTS-STARTPTS,aformat=channel_layouts=stereo,` +
-    `afade=t=in:d=${fadeIn},afade=t=out:st=${fadeOutSt}:d=${fadeOut.toFixed(3)}`;
+    `[1:a]atrim=0:${(total - delay).toFixed(3)},asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo,` +
+    `afade=t=in:d=${fadeIn}` +
+    (delay ? `,adelay=${Math.round(delay * 1000)}:all=1,apad=whole_dur=${total}` : '') +
+    `,afade=t=out:st=${fadeOutSt}:d=${fadeOut.toFixed(3)}`;
   const fx = muted ? [] : sfx.filter((e) => e && e.file && e.at >= 0 && e.at < outDuration - 0.1);
   const A = fx.length ? 'amain' : 'a';
   if (muted) {
@@ -383,6 +387,7 @@ export async function renderVariant({
   blurAt = [], // transiciones con desenfoque (s del vídeo final)
   endCard = null, // { logo, alpha }: tarjeta final con el logo
   muted = false, // fondo con audio en tendencia: sale mudo (pista de silencio)
+  musicDelayS = 0, // la música entra en este segundo (patrón del radar)
   report = null, // si se pasa, aquí queda lo que se pintó (report.scenes)
 }) {
   const { durationS, hasAudio } = await probe(input);
@@ -411,7 +416,7 @@ export async function renderVariant({
     const raw = path.join(dir, 'raw.mp4');
     await run('ffmpeg', buildRenderArgs({
       input, output: raw, kind, music, color, pace, durationS, subsFile, overlays, segments, musicStartS, musicGainDb,
-      zoom: z, inputStartS, band, maxOutS, sfx: fx, scenes: painted, blurAt, endCard, muted,
+      zoom: z, inputStartS, band, maxOutS, sfx: fx, scenes: painted, blurAt, endCard, muted, musicDelayS,
     }));
     await masterAudio(raw, output);
     return output;

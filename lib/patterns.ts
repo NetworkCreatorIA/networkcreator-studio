@@ -138,7 +138,12 @@ export function readPattern(p: Pick<Pattern, 'formato' | 'parametro' | 'valor'>)
       return m ? { ok: true, settings: { motion: m as (typeof MOTIONS)[number] } } : { ok: false, reason: `movimiento «${p.valor}» que la app no sabe hacer` };
     }
     case 'musica_entrada_s':
-      return inRange(n, 0, 30) ? { ok: true, settings: { music_in_s: n } } : { ok: false, reason: `entrada de la música «${p.valor}» no válida` };
+      // Un silencio antes de la música es un hueco que revisar_audio no deja pasar (y en un hablado
+      // las pausas de la voz quedarían en silencio): la música suena desde el principio.
+      if (inRange(n, 0, 0.15)) return { ok: true, settings: { music_in_s: 0 } };
+      return inRange(n, 0, 30)
+        ? { ok: false, reason: 'música que entra tarde: el silencio de antes es un hueco que revisar_audio no deja pasar' }
+        : { ok: false, reason: `entrada de la música «${p.valor}» no válida` };
     case 'drop_s':
       return inRange(n, 0.3, 60) ? { ok: true, settings: { music_drop_s: n } } : { ok: false, reason: `segundo del golpe «${p.valor}» no válido` };
     case 'voz':

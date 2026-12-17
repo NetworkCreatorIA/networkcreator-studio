@@ -114,3 +114,16 @@ test('buildSequence: monta tomas de distinto tamaño con transición en un verti
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('planCutList: patrón del radar con un corte cada 0,6 s y «0,5 s a negro» en el primer cambio', () => {
+  const p = planCutList({ takes: TAKES, h: 4, targetS: 6, cutEveryS: 0.6, transition: 'negro' });
+  assert.equal(p.mode, 'mix');
+  assert.equal(p.segments.length, 10); // 6 s / 0,6 s, repitiendo tomas desde otro segundo
+  assert.ok(p.segments.every((s) => s.len === 0.6));
+  assert.deepEqual(p.transitions[0], ['fadeblack', 0.5]);
+  assert.ok(p.transitions.slice(1).every((t) => t[0] === 'cut'));
+  // Con golpe del audio en tendencia: el golpe en seco y el negro en el siguiente cambio.
+  const q = planCutList({ takes: TAKES, h: 4, targetS: 8, firstCutS: 3, transition: 'negro' });
+  assert.deepEqual(q.transitions[0], ['cut', 0]);
+  assert.deepEqual(q.transitions[1], ['fadeblack', 0.5]);
+});

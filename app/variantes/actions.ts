@@ -11,6 +11,8 @@ import { isProfileComplete, type ContentProfile } from '@/lib/profile';
 import { parseStyle } from '@/lib/look';
 import { loadTrends } from '@/lib/trends-db';
 import { trendsForPrompt, trendFormats, trendAudios, audiosForVariants } from '@/lib/trends';
+import { loadPatterns } from '@/lib/patterns-db';
+import { editPlan, patternGroups, patternsForPrompt, settingsFor, type EditSettings } from '@/lib/patterns';
 
 export type GenerateInput = {
   clipId: string;
@@ -169,8 +171,17 @@ async function createVariants(supabase: Supa, userId: string, input: GenerateInp
 
     // "El clip manda": la IA ve 3 fotogramas del clip de fondo (los guarda el worker al analizarlo).
     // Radar: tendencias vigentes (14 días, no obsoletas). Sus ganchos y formatos van antes que la lista fija.
-    const [frames, trends] = await Promise.all([kind === 'broll' ? clipFrames(userId, clip.id) : Promise.resolve([]), loadTrends(supabase)]);
+    const [frames, trends, patterns] = await Promise.all([
+      kind === 'broll' ? clipFrames(userId, clip.id) : Promise.resolve([]),
+      loadTrends(supabase),
+      loadPatterns(supabase),
+    ]);
     const radarFormats = trendFormats(trends);
+    // Patrones de edición del radar para este formato (null: se edita como siempre).
+    const edit = editPlan(patterns, kind === 'broll' ? 'frase_clip' : 'cabeza_parlante');
+    const applicable = edit && (Object.keys(edit.settings).length > 0 || edit.context.length > 0) ? edit : null;
+    // Formatos que suben: los prueban ~3 de las 10.
+    const rising = trendFormats(trends.filter((t) => t.estado === 'subiendo'));
 
     const ai = await generatePhrases({
       profile: profile as ContentProfile,
@@ -179,7 +190,7 @@ async function createVariants(supabase: Supa, userId: string, input: GenerateInp
       durationS: clip.duration_s,
       clipDescription: input.description.trim().slice(0, 300) || idea?.title || clip.file_name || 'clip',
       formats: [...new Set([...radarFormats, ...(formats.length ? formats : TREND_FORMATS)])],
-      trends: trendsForPrompt(trends) || undefined,
+      trends: [trendsForPrompt(trends), patternsForPrompt(applicable)].filter(Boolean).join('\n\n') || undefined,
       count: VARIANTS_PER_CLIP, // un gancho distinto por vídeo (fondo y hablando)
       talking: kind === 'talking',
       transcript: said || undefined,
@@ -197,9 +208,32 @@ async function createVariants(supabase: Supa, userId: string, input: GenerateInp
     // la otra mitad sigue con nuestra música. audio_grupo los marca para compararlos después.
     const audios = audiosForVariants(trendAudios(trends), plan.length);
     const compare = audios.some(Boolean);
+    // ~7 siguen los patrones más fuertes y ~3 prueban los formatos que suben (grupo_patron).
+    const groups = applicable ? patternGroups(plan.length, rising.length > 0) : [];
+    const risingPhrases = ai.phrases.map((ph, k) => (ph?.format && rising.includes(ph.format) ? k : -1)).filter((k) => k >= 0);
+    let nextRising = 0;
+    let patronIndex = 0;
     const rows = plan.map((v, i) => {
       const trend = audios[i];
-      const phrase = ai.phrases[v.phraseIndex % ai.phrases.length];
+      const group = groups[i] ?? null;
+      const set: EditSettings = group === 'patron' && applicable ? settingsFor(applicable, patronIndex++) : {};
+      const pi = group === 'prueba' && risingPhrases.length ? risingPhrases[nextRising++ % risingPhrases.length] : v.phraseIndex;
+      const phrase = ai.phrases[pi % ai.phrases.length];
+      const looks = {
+        ...(set.layout ? { layout: set.layout } : {}),
+        ...(set.position ? { position: set.position } : {}),
+        ...(set.font ? { font: set.font } : {}),
+        ...(set.ink ? { ink: set.ink } : {}),
+        ...(set.accent ? { accent: set.accent } : {}),
+        ...(set.motion ? { motion: set.motion } : {}),
+      };
+      const rhythm = {
+        ...(set.target_s ? { target_s: set.target_s } : {}),
+        ...(set.cut_every_s ? { cut_every_s: set.cut_every_s } : {}),
+        ...(set.transition ? { transition: set.transition } : {}),
+        ...(set.music_in_s !== undefined ? { music_in_s: set.music_in_s } : {}),
+        ...(set.music_drop_s ? { music_drop_s: set.music_drop_s } : {}),
+      };
       return {
         user_id: userId,
         clip_id: clip.id,
@@ -209,7 +243,10 @@ async function createVariants(supabase: Supa, userId: string, input: GenerateInp
           ...(ai.illustrations.length ? { illustrations: ai.illustrations } : {}), // qué ilustrar con tarjetas animadas (hablando)
           phrase: phrase?.text ?? null, format: phrase?.format ?? null, keyword: phrase?.keyword ?? null,
           ...v.look, // acento, maquetación, movimiento y arranque; la posición la elige el worker mirando el clip
-          ...mine, // letra y colores del usuario, si los eligió
+          ...looks, // patrón del radar: sitio, estilo y letra del texto (solo TOP-25), movimiento
+          ...mine, // letra y colores del usuario, si los eligió (mandan sobre el patrón)
+          ...(Object.keys(rhythm).length ? { patron: rhythm } : {}), // duración, cortes, transición y música
+          ...(group ? { grupo_patron: group, patrones: group === 'patron' ? applicable!.used : [] } : {}),
           ...(trend ? { trend_audio: trend } : {}),
           ...(compare ? { audio_grupo: trend ? 'tendencia' : 'app' } : {}),
         },

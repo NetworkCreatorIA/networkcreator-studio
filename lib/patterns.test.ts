@@ -28,6 +28,7 @@ test('lee lo que la app sabe hacer y deja pendiente lo que no', () => {
     { parametro: 'duracion_s', valor: '30', formato: 'cabeza_parlante' },
     { parametro: 'texto_posicion', valor: 'arriba', formato: 'animacion' },
     { parametro: 'transicion', valor: 'barrido de tinta' },
+    { parametro: 'musica_entrada_s', valor: '1,5' },
   ] as Partial<Pattern>[]) {
     const r = readPattern(p(o));
     assert.equal(r.ok, false, `${o.parametro} ${o.valor}`);

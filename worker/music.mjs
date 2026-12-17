@@ -92,6 +92,36 @@ export function bestMusicStart(rms, needS, stepS = ENERGY_STEP_S) {
   return +(best * stepS).toFixed(3);
 }
 
+/**
+ * Patrón «golpe de la música en el segundo X del vídeo»: busca el golpe de la pista (el mayor
+ * salto de energía: el segundo siguiente frente al anterior) y devuelve desde dónde empezar
+ * para que caiga en dropS. null si la pista no da para ello. Puro.
+ */
+export function dropMusicStart(rms, dropS, needS, stepS = ENERGY_STEP_S) {
+  const total = rms.length * stepS;
+  const w = Math.max(1, Math.round(1 / stepS));
+  let best = null;
+  let bestJump = 0;
+  for (let i = w; i + w <= rms.length; i++) {
+    const t = i * stepS;
+    const start = t - dropS;
+    if (start < 0 || start + needS > total - 0.5) continue;
+    let before = 0;
+    let after = 0;
+    for (let k = 0; k < w; k++) { before += rms[i - 1 - k]; after += rms[i + k]; }
+    const jump = (after - before) / w;
+    // Un «golpe» de verdad: al menos un 40 % más de energía que justo antes.
+    if (after > before * 1.4 && jump > bestJump + 1e-9) { bestJump = jump; best = +start.toFixed(3); }
+  }
+  return best;
+}
+
+/** Inicio para que el golpe de esta pista caiga en dropS (o null). */
+export async function musicDropStartFor(file, dropS, needS) {
+  if (!profiles.has(file)) profiles.set(file, energyProfile(file).catch(() => []));
+  return dropMusicStart(await profiles.get(file), dropS, needS);
+}
+
 /** RMS cada 0,5 s de la pista (mono, 8 kHz). */
 export async function energyProfile(file, stepS = ENERGY_STEP_S) {
   const { spawn } = await import('node:child_process');
