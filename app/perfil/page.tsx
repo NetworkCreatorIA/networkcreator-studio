@@ -4,21 +4,24 @@ import { PLANS, type PlanId } from '@/lib/plan';
 import { currentIsAdmin } from '@/utils/admin';
 import Nav from '@/app/Nav';
 import ProfileForm from './ProfileForm';
+import InstagramCard, { type IgAccount } from './InstagramCard';
 
-export default async function PerfilPage() {
+export default async function PerfilPage({ searchParams }: { searchParams: { ig?: string; ok?: string } }) {
   const supabase = await createClient();
   const { data: claims } = await supabase.auth.getClaims();
   const userId = claims!.claims.sub as string;
   const email = claims!.claims.email as string | undefined;
   await supabase.from('studio_profiles').upsert({ user_id: userId }, { onConflict: 'user_id', ignoreDuplicates: true });
-  const [{ data: p }, isAdmin] = await Promise.all([
+  const [{ data: p }, isAdmin, { data: ig }] = await Promise.all([
     supabase
       .from('studio_profiles')
       .select('content_description, topics, tone, audience, instagram_handle, about, plan, daily_limit')
       .eq('user_id', userId)
       .maybeSingle(),
     currentIsAdmin(),
+    supabase.from('studio_instagram').select('username, expires_at, auto_publish, status, last_error').eq('user_id', userId).maybeSingle(),
   ]);
+  const igNotice = typeof searchParams.ig === 'string' ? searchParams.ig.slice(0, 300) : null;
   const firstTime = !isProfileComplete(p as ContentProfile | null);
   const plan = (p?.plan as PlanId) in PLANS ? (p?.plan as PlanId) : 'none';
 
@@ -43,6 +46,8 @@ export default async function PerfilPage() {
           about: p?.about ?? '',
         }}
       />
+
+      {!firstTime && <InstagramCard account={(ig as IgAccount) ?? null} notice={igNotice} noticeOk={searchParams.ok === '1'} />}
 
       <section className="card" aria-label="Ajustes" style={{ display: 'flex', flexDirection: 'column', gap: 0, padding: 0 }}>
         <Row label="Cuenta" value={email ?? ''} />

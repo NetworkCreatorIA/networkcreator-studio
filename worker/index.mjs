@@ -29,6 +29,7 @@ import { isFreeVoice, isOwnVoice, OWN_PREFIX, badLines } from '../lib/voices.ts'
 import { barTimes } from '../lib/trends.ts';
 import { boardHtml, renderBoard } from './board.mjs';
 import { mixAnimation, animSfx, animMusicGain } from './animmix.mjs';
+import { igLoop } from './igpublish.mjs';
 
 const BUCKET = 'studio-clips';
 const MAX_ATTEMPTS = 3;
@@ -759,7 +760,11 @@ async function main() {
   }
   console.log(`Worker de Studio en marcha (${concurrency} a la vez, estilo de texto v2)`);
   await recoverOrphans();
-  await Promise.all(Array.from({ length: concurrency }, (_, i) => loop(i + 1)));
+  await Promise.all([
+    ...Array.from({ length: concurrency }, (_, i) => loop(i + 1)),
+    // Subida a Instagram de lo programado (reels de prueba), una pasada por minuto.
+    igLoop(supabase, { secret: process.env.STUDIO_TOKEN_KEY, isStopping: () => stopping }),
+  ]);
   console.log('Worker parado');
   process.exit(0);
 }

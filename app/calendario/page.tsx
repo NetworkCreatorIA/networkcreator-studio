@@ -5,6 +5,8 @@ import TrendAudioHint from '@/app/TrendAudioHint';
 import { addDays, localDate, localToUtc, DEFAULT_TZ } from '@/lib/schedule';
 import Nav from '@/app/Nav';
 import AutoRefresh from '@/app/AutoRefresh';
+import { autoPublishable, igLabel } from '@/lib/instagram';
+import RetryIg from './RetryIg';
 
 const BUCKET = 'studio-clips';
 const DAYS = 21;
@@ -25,10 +27,14 @@ type Row = {
   output_path: string | null;
   scheduled_for: string;
   anim?: { root: string; label: string };
+  ig_status: string | null;
+  ig_error: string | null;
+  ig_permalink: string | null;
 };
 type AnimRow = {
   id: string; topic: string; caption: string | null; hashtags: string[]; status: string; output_path: string | null;
   scheduled_for: string; parent_id: string | null; variant: { i?: number } | null;
+  ig_status: string | null; ig_error: string | null; ig_permalink: string | null;
 };
 
 export default async function CalendarioPage({ searchParams }: { searchParams: { dia?: string } }) {
@@ -44,10 +50,10 @@ export default async function CalendarioPage({ searchParams }: { searchParams: {
 
   const from = localToUtc(today, 0).toISOString();
   const to = localToUtc(addDays(today, DAYS), 0).toISOString();
-  const [{ data: rows }, { count: working }, { data: anims }, { count: animWorking }] = await Promise.all([
+  const [{ data: rows }, { count: working }, { data: anims }, { count: animWorking }, { data: ig }] = await Promise.all([
     supabase
       .from('studio_variants')
-      .select('id, params, caption, hashtags, status, output_path, scheduled_for, clip:studio_clips(kind)')
+      .select('id, params, caption, hashtags, status, output_path, scheduled_for, ig_status, ig_error, ig_permalink, clip:studio_clips(kind)')
       .gte('scheduled_for', localToUtc(today, 0).toISOString())
       .lt('scheduled_for', localToUtc(addDays(today, DAYS), 0).toISOString())
       .order('scheduled_for', { ascending: true })
@@ -55,16 +61,19 @@ export default async function CalendarioPage({ searchParams }: { searchParams: {
     supabase.from('studio_variants').select('id', { count: 'exact', head: true }).in('status', ['queued', 'rendering']),
     supabase
       .from('studio_animations')
-      .select('id, topic, caption, hashtags, status, output_path, scheduled_for, parent_id, variant')
+      .select('id, topic, caption, hashtags, status, output_path, scheduled_for, parent_id, variant, ig_status, ig_error, ig_permalink')
       .gte('scheduled_for', from)
       .lt('scheduled_for', to)
       .limit(1500),
     supabase.from('studio_animations').select('id', { count: 'exact', head: true }).in('status', ['queued', 'running']),
+    supabase.from('studio_instagram').select('auto_publish, status').eq('user_id', userId).maybeSingle(),
   ]);
+  const igOn = { connected: Boolean(ig && ig.status === 'ok'), auto: ig?.auto_publish ?? false, now: new Date() };
   const animRows: Row[] = ((anims ?? []) as AnimRow[]).map((a) => ({
     id: a.id, params: null, clip: null, caption: a.caption, hashtags: a.hashtags ?? [], status: a.status,
     output_path: a.output_path, scheduled_for: a.scheduled_for,
     anim: { root: a.parent_id ?? a.id, label: a.topic },
+    ig_status: a.ig_status, ig_error: a.ig_error, ig_permalink: a.ig_permalink,
   }));
   const all = [...((rows ?? []) as Row[]), ...animRows].sort((a, b) => a.scheduled_for.localeCompare(b.scheduled_for));
   const busy = (working ?? 0) + (animWorking ?? 0);
@@ -165,6 +174,17 @@ export default async function CalendarioPage({ searchParams }: { searchParams: {
                       music={isTrendAudio(v.params?.trend_audio) ? null : v.params?.music ?? null}
                       sceneAtDrop={Boolean(v.params?.drop_scene)}
                     />}
+                    {(() => {
+                      const l = igLabel(v, { ...igOn, autoPublishable: v.anim ? true : autoPublishable(v.params) });
+                      const color = { ok: '#7CF29A', wait: '#8fd0ff', warn: '#ffd28a', muted: 'var(--muted)' }[l.tone];
+                      return (
+                        <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, fontSize: 12, color }}>
+                          {l.text}
+                          {v.ig_permalink && <a href={v.ig_permalink} target="_blank" rel="noreferrer" style={{ color: '#b6a6ff' }}>Ver en Instagram</a>}
+                          {l.retry && <RetryIg kind={v.anim ? 'animation' : 'variant'} id={v.id} />}
+                        </span>
+                      );
+                    })()}
                     <span style={{ display: 'flex', gap: 10, fontSize: 12 }}>
                       <span className="muted">{STATUS[v.status] ?? v.status}</span>
                       {url && <a href={`${url}&download=`} style={{ color: '#b6a6ff' }}>Descargar</a>}
