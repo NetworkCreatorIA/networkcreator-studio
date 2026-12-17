@@ -135,12 +135,10 @@ export default function ProfileForm({ initial, firstTime, next, cta }: { initial
       </section>
 
       <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <span className="eyebrow">Instagram</span>
+        <span className="eyebrow">Tu usuario de Instagram</span>
         <input className="input" value={handle} onChange={(e) => setHandle(e.target.value)} placeholder="@tuusuario" maxLength={80} />
-        <button type="button" className="btn" disabled title="Próximamente">Conectar Instagram · próximamente</button>
         <p className="muted" style={{ margin: 0, fontSize: 12 }}>
-          Cuando conectes tu cuenta, leeremos tus Reels y cuáles funcionan mejor para afinar las ideas y publicar por ti.
-          Estamos esperando la aprobación de Meta.
+          Para que los vídeos se suban solos, conecta tu cuenta más abajo, en «Instagram».
         </p>
       </section>
 
