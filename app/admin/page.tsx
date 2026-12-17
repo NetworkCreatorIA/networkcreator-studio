@@ -5,6 +5,8 @@ import { MUSIC_STYLES } from '@/lib/variants';
 import TrackUploader from './TrackUploader';
 import TrackRow from './TrackRow';
 import GrantAccess from './GrantAccess';
+import RadarPatterns from './RadarPatterns';
+import { loadPatterns } from '@/lib/patterns-db';
 
 const STYLE_LABEL: Record<string, string> = {
   energetica: 'Energética (gancho)',
@@ -21,6 +23,7 @@ export default async function AdminPage() {
     .select('id, style, title, storage_path, active, source_name')
     .order('created_at', { ascending: false });
   const list = tracks ?? [];
+  const patterns = await loadPatterns(admin);
   const styleOptions = MUSIC_STYLES.map((s) => ({ id: s, label: STYLE_LABEL[s] }));
   const signed = new Map<string, string>();
   if (list.length) {
@@ -40,6 +43,8 @@ export default async function AdminPage() {
       </header>
 
       <GrantAccess />
+
+      <RadarPatterns patterns={patterns} />
 
       <TrackUploader styles={styleOptions} />
       <p className="muted" style={{ margin: 0, fontSize: 12 }}>
