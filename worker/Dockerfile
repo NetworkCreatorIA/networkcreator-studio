@@ -74,14 +74,14 @@ COPY --from=voices /models/voces /models/voces
 WORKDIR /app
 # lib/*.ts se cargan tal cual (Node 22 quita los tipos); necesitan "type": "module".
 RUN echo '{"type":"module","private":true}' > /app/package.json
-COPY lib/transcript.ts lib/overlays.ts lib/cuts.ts lib/textlayout.ts lib/takes.ts lib/fonts.ts lib/scenes.ts lib/voices.ts lib/trends.ts ./lib/
+COPY lib/transcript.ts lib/overlays.ts lib/cuts.ts lib/textlayout.ts lib/takes.ts lib/fonts.ts lib/scenes.ts lib/voices.ts lib/trends.ts lib/animation.ts ./lib/
 COPY --from=deps /app/worker/node_modules ./worker/node_modules
 # Escenas animadas (worker/scenes.mjs): Chromium ligero de Playwright (headless shell)
 # y sus librerías. Pinta las tarjetas y se cierra antes de que monte FFmpeg.
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 RUN node worker/node_modules/playwright-core/cli.js install --with-deps --only-shell chromium \
  && chmod -R a+rX /ms-playwright && rm -rf /var/lib/apt/lists/*
-COPY worker/package.json worker/index.mjs worker/render.mjs worker/classify.mjs worker/subtitles.mjs worker/music.mjs worker/style.mjs worker/placement.mjs worker/faces.mjs worker/sfx.mjs worker/takes.mjs worker/scenes.mjs worker/voice.mjs worker/audiocheck.mjs ./worker/
+COPY worker/package.json worker/index.mjs worker/render.mjs worker/classify.mjs worker/subtitles.mjs worker/music.mjs worker/style.mjs worker/placement.mjs worker/faces.mjs worker/sfx.mjs worker/takes.mjs worker/scenes.mjs worker/voice.mjs worker/audiocheck.mjs worker/board.mjs worker/animmix.mjs ./worker/
 COPY worker/tts ./worker/tts
 COPY worker/models ./worker/models
 # Fuentes de la marca (OFL, lib/fonts.ts): el top 25 de Mi estilo/top-25-tipografias

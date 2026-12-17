@@ -157,7 +157,7 @@ window.seek(0);
 export const sceneTheme = (h) => (h % 3 === 2 ? 'clara' : 'oscura');
 
 let pw = null;
-async function launch() {
+export async function launch() {
   pw ??= await import('playwright-core');
   return pw.chromium.launch({
     // En la imagen: el «headless shell» de Playwright (Dockerfile). En local se puede apuntar a otro.

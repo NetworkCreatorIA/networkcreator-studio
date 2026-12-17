@@ -3,7 +3,7 @@
 // Variantes, Ideas, Hoy) cuelgan de alguna de estas pestañas.
 
 type Tab = 'inicio' | 'calendario' | 'estadisticas' | 'perfil';
-type Active = Tab | 'ideas' | 'biblioteca' | 'variantes' | 'proyectos' | 'hoy' | 'admin';
+type Active = Tab | 'ideas' | 'animaciones' | 'biblioteca' | 'variantes' | 'proyectos' | 'hoy' | 'admin';
 
 const TAB_OF: Record<Active, Tab> = {
   inicio: 'inicio',
@@ -11,6 +11,7 @@ const TAB_OF: Record<Active, Tab> = {
   variantes: 'inicio',
   proyectos: 'inicio',
   ideas: 'inicio',
+  animaciones: 'inicio',
   calendario: 'calendario',
   hoy: 'calendario',
   estadisticas: 'estadisticas',

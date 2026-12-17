@@ -151,8 +151,9 @@ export default async function InicioPage({ searchParams }: { searchParams: { ide
         </a>
       )}
 
-      <nav aria-label="Atajos" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 10 }}>
+      <nav aria-label="Atajos" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
         <Shortcut href="/ideas" label="Ideas para grabar" icon={<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z" />} />
+        <Shortcut href="/animaciones" label="Vídeo animado" icon={<><rect x="3.5" y="4" width="17" height="16" rx="3" /><path d="M10 9.2v5.6l4.6-2.8z" /></>} />
         <Shortcut href="/calendario" label="Calendario" icon={<><rect x="3.5" y="5" width="17" height="15.5" rx="3" /><path d="M3.5 10h17M8 3v4M16 3v4" /></>} />
         <Shortcut href="/perfil" label="Tu historia" icon={<><path d="M5 4h11l3 3v13H5z" /><path d="M8 10h8M8 14h8M8 18h5" /></>} />
       </nav>

@@ -27,6 +27,8 @@ import { assembleTakes, middleWindow, planCutList, buildSequence } from './takes
 import { freeVoiceover, elevenVoiceover, cloneVoice, toM4a } from './voice.mjs';
 import { isFreeVoice, isOwnVoice, OWN_PREFIX, badLines } from '../lib/voices.ts';
 import { barTimes } from '../lib/trends.ts';
+import { boardHtml, renderBoard } from './board.mjs';
+import { mixAnimation, animSfx, animMusicGain } from './animmix.mjs';
 
 const BUCKET = 'studio-clips';
 const MAX_ATTEMPTS = 3;
@@ -588,9 +590,87 @@ async function cloneVoiceJob({ voice_id }) {
   }
 }
 
+/**
+ * Formato C · vídeo animado: voz (frase a frase, con tiempos) → tablero animado
+ * (board.mjs) → voz + música muy baja + efectos → máster → revisar_audio → listo.
+ */
+async function renderAnimationJob({ animation_id }) {
+  const { data: an, error } = await supabase.from('studio_animations').select('*').eq('id', animation_id).single();
+  if (error) throw error;
+  if (!an.script?.length || !an.voice || !an.plan) throw new Error('A la animación le falta el guion, la voz o el plan');
+  await supabase.from('studio_animations').update({ status: 'running', error: null }).eq('id', an.id);
+  const dir = await mkdtemp(path.join(tmpdir(), 'studio-anim-'));
+  try {
+    const v = an.variant ?? {};
+    // 1. Voz (se reutiliza si ya se hizo en un intento anterior).
+    let voId = an.voiceover_id;
+    let vo = voId ? (await supabase.from('studio_voiceovers').select('*').eq('id', voId).maybeSingle()).data : null;
+    if (vo?.status !== 'ready') {
+      const ins = await supabase
+        .from('studio_voiceovers')
+        .insert({ user_id: an.user_id, voice: an.voice, lines: an.script, speed: an.speed, purpose: 'animacion' })
+        .select('id')
+        .single();
+      if (ins.error) throw ins.error;
+      voId = ins.data.id;
+      await supabase.from('studio_animations').update({ voiceover_id: voId }).eq('id', an.id);
+      await voiceoverJob({ voiceover_id: voId });
+      vo = (await supabase.from('studio_voiceovers').select('*').eq('id', voId).single()).data;
+    }
+    const dl = await supabase.storage.from(BUCKET).download(vo.audio_path);
+    if (dl.error) throw dl.error;
+    const voiceFile = path.join(dir, 'voz.m4a');
+    await writeFile(voiceFile, Buffer.from(await dl.data.arrayBuffer()));
+    const timings = vo.timings;
+
+    // 2. Tablero.
+    const board = boardHtml(an.plan, timings, { paleta: v.paleta, subtitulos: v.subtitulos, final: v.final });
+    const video = await renderBoard(board, { dir, loop: v.final !== 'frase' });
+
+    // 3. Mezcla + control de audio (hasta 3 intentos: más música si hay huecos, otra pista si la música los tiene).
+    const voiceLufs = Number((await measureLoudness(voiceFile).catch(() => null))?.input_i);
+    const sfx = animSfx(board.events, { voiceLufs, durationS: board.duration, h: hashOf(an.id) });
+    const output = path.join(dir, 'out.mp4');
+    let musicFile = await pickMusic(v.musica || 'lofi');
+    let extraDb = 0;
+    let qc = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const music = {
+        file: musicFile,
+        startS: await musicStartFor(musicFile, board.duration + 1),
+        gainDb: animMusicGain(voiceLufs, await trackLoudness(musicFile), extraDb),
+      };
+      await mixAnimation({ video, voice: voiceFile, music, sfx, durationS: board.duration, out: output, tmp: path.join(dir, `mix${attempt}`) });
+      qc = await checkAudio(output, { music: { file: music.file, startS: music.startS }, voice: true });
+      if (qc.ok) break;
+      if (qc.problems.some((p) => p.startsWith('la música tiene huecos'))) musicFile = await pickMusic(v.musica || 'lofi');
+      else if (qc.problems.some((p) => p.startsWith('el audio se cae'))) extraDb += 3;
+    }
+    if (!qc.ok) {
+      await supabase.from('studio_animations').update({ variant: { ...v, qc } }).eq('id', an.id);
+      throw new Error(`revisar_audio: ${qc.problems.join(' · ')}`);
+    }
+    const outPath = `${an.user_id}/animaciones/${an.id}.mp4`;
+    const up = await supabase.storage.from(BUCKET).upload(outPath, await readFile(output), { contentType: 'video/mp4', upsert: true });
+    if (up.error) throw up.error;
+    await supabase
+      .from('studio_animations')
+      .update({
+        status: 'ready', output_path: outPath, duration_s: +board.duration.toFixed(2),
+        variant: { ...v, qc: { ok: true, lufs: qc.I, tp: qc.tp }, sonidos: sfx.length },
+      })
+      .eq('id', an.id);
+  } catch (e) {
+    await supabase.from('studio_animations').update({ status: 'failed', error: String(e?.message ?? e).slice(0, 500) }).eq('id', an.id);
+    throw e;
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
 const HANDLERS = {
   render_variant: renderJob, classify_clip: classifyJob, transcribe_clip: transcribeJob, assemble_takes: assembleJob,
-  voiceover: voiceoverJob, clone_voice: cloneVoiceJob,
+  voiceover: voiceoverJob, clone_voice: cloneVoiceJob, render_animation: renderAnimationJob,
 };
 
 async function tick() {
@@ -648,6 +728,7 @@ async function recoverOrphans() {
       .eq('id', j.id)
       .eq('status', 'running');
     if (dead && j.payload?.clip_id) await supabase.from('studio_clips').update({ status: 'failed' }).eq('id', j.payload.clip_id);
+    if (dead && j.payload?.animation_id) await supabase.from('studio_animations').update({ status: 'failed' }).eq('id', j.payload.animation_id);
     if (dead && j.payload?.variant_id) await supabase.from('studio_variants').update({ status: 'failed' }).eq('id', j.payload.variant_id);
     console.log(`[job ${j.id}] ${j.type} a medias tras reiniciar: ${dead ? 'falla' : 'otra vez a la cola'}`);
   }
