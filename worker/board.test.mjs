@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { boardHtml, wordTime, keywordIndex } from './board.mjs';
-import { spaceEvents, animMusicGain } from './animmix.mjs';
+import { spaceEvents, animMusicGain, peakCutDb } from './animmix.mjs';
 import { normalizePlan } from '../lib/animation.ts';
 
 const timings = {
@@ -49,4 +49,7 @@ test('sonidos espaciados y música bajo la voz', () => {
   assert.deepEqual(ev.map((e) => e.at), [1, 3]); // 1,2 s: medio segundo; 2 s: pop seguido; 4 s: tic seguido; 20 s: fuera
   assert.equal(animMusicGain(-16, -10), -24);
   assert.equal(animMusicGain(NaN, -10), -18);
+  assert.equal(peakCutDb(-2), 0);
+  assert.equal(peakCutDb(-0.8), 0.6);
+  assert.equal(peakCutDb(0.5), 0.9);
 });

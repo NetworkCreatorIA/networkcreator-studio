@@ -63,7 +63,24 @@ export async function mixAnimation({ video, voice, music, sfx = [], durationS, o
   const raw = `${tmp}-raw.mp4`;
   args.push('-filter_complex', parts.join(';'), '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'pcm_s16le', '-t', D);
   await run('ffmpeg', [...args, raw.replace(/\.mp4$/, '.mov')]);
-  return masterAudio(raw.replace(/\.mp4$/, '.mov'), out);
+  const m = await masterAudio(raw.replace(/\.mp4$/, '.mov'), out);
+  // loudnorm a veces deja el pico real justo por encima de −1 dBTP (revisar_audio lo rechaza):
+  // se baja lo justo, que el volumen sigue dentro de −14 ± 1.
+  const tp = Number(m?.input_tp);
+  const cut = peakCutDb(tp);
+  if (cut > 0) {
+    const fixed = `${tmp}-pico.mp4`;
+    await run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-i', out, '-map', '0:v', '-map', '0:a', '-c:v', 'copy',
+      '-af', `volume=-${cut}dB`, '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-ac', '2', '-movflags', '+faststart', fixed]);
+    await run('mv', [fixed, out]);
+  }
+  return m;
+}
+
+/** dB que hay que bajar para dejar el pico real en −1,4 dBTP (0 si ya está bien; como mucho 0,9). Puro. */
+export function peakCutDb(tp) {
+  if (!Number.isFinite(tp) || tp <= -1.3) return 0;
+  return +Math.min(0.9, tp + 1.4).toFixed(2);
 }
 
 /** De los momentos del tablero a archivos de la librería (con tono y volumen). */
