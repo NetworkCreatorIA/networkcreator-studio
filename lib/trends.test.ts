@@ -68,3 +68,21 @@ test('segundo del drop en m:ss', () => {
   assert.equal(dropLabel(75.6), '1:15');
   assert.equal(dropLabel(null), null);
 });
+
+test('compases: los del radar o, si no vienen, con el BPM alineados al golpe', async () => {
+  const { barTimes } = await import('./trends.ts');
+  assert.deepEqual(barTimes({ compases_s: [5.53, 1.25, 3.39, 3.39], bpm: 112, drop_s: 3.39 }), [1.25, 3.39, 5.53]);
+  const b = barTimes({ compases_s: null, bpm: 112, drop_s: 3.39 }, 10); // compás = 4 × 60 / 112 ≈ 2,143 s
+  assert.deepEqual(b, [1.247, 3.39, 5.533, 7.676, 9.819]);
+  assert.deepEqual(barTimes({ compases_s: null, bpm: null, drop_s: 3.39 }), []);
+  const [a] = trendAudios([t({ tipo: 'audio', texto: 'x', audio_nombre: 'X', audio_drop_s: 3.39, audio_inicio_s: 6.98, audio_bpm: 112 })]);
+  assert.equal(a.inicio_s, 6.98);
+  assert.equal(a.compases_s?.[1], 3.39);
+});
+
+test('segundo de la canción redondeado como en Instagram', async () => {
+  const { songLabel } = await import('./trends.ts');
+  assert.equal(songLabel(6.98), '0:07');
+  assert.equal(songLabel(65.2), '1:05');
+  assert.equal(songLabel(null), null);
+});

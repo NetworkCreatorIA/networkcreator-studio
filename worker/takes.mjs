@@ -80,11 +80,15 @@ export const PATTERN_TRANSITIONS = {
  * otras mezclan de 2 a 4 tomas en distinto orden.
  * Devuelve { mode, segments: [{ id, start, len }], transitions: [[nombre, dur]] }.
  */
-export function planCutList({ takes, h = 0, targetS = 8, firstCutS = null, cutEveryS = null, transition = null }) {
+export function planCutList({ takes, h = 0, targetS = 8, firstCutS = null, cutEveryS = null, transition = null, cutAtS = null }) {
   const usable = takes.filter((t) => t.durationS > 0.8);
   if (!usable.length) throw new Error('sin tomas que usar');
   const r = rng(h * 2246822519 + 3);
   const target = Math.max(4, Math.min(20, targetS));
+  // Audio en tendencia con compases: un corte seco en cada compás (y el golpe, siempre),
+  // para que al añadir el audio en Instagram todo quede cuadrado.
+  const beats = beatSegments({ usable, r, target, cutAtS, drop: Number(firstCutS) });
+  if (beats) return beats;
   // Audio en tendencia: el cambio de escena fuerte (corte seco) cae donde va su golpe.
   const drop = Number(firstCutS);
   const dropOk = Number.isFinite(drop) && drop >= 1 && drop <= target - 1.2 &&
@@ -125,6 +129,46 @@ export function planCutList({ takes, h = 0, targetS = 8, firstCutS = null, cutEv
     return TRANSITIONS[Math.floor(r() * TRANSITIONS.length) % TRANSITIONS.length];
   });
   return { mode: 'mix', segments, transitions, ...(dropOk ? { dropCutS: +drop.toFixed(3) } : {}) };
+}
+
+/**
+ * Tramos entre compases (segundos del montaje): cada uno de una toma que llegue, en orden
+ * barajado; todos los cambios en seco para no mover los tiempos. null si no hay con qué.
+ */
+function beatSegments({ usable, r, target, cutAtS, drop }) {
+  if (!Array.isArray(cutAtS) || usable.length < 2) return null;
+  const pts = [...new Set([...cutAtS, ...(Number.isFinite(drop) ? [drop] : [])].map((x) => +Number(x).toFixed(3)))]
+    .filter((x) => x >= 0.8 && x <= target - 0.8)
+    .sort((a, b) => a - b);
+  if (!pts.length) return null;
+  const order = [...usable];
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(r() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  const bounds = [0, ...pts, target];
+  const segments = [];
+  const kept = [];
+  let k = 0;
+  let from = 0;
+  for (let i = 1; i < bounds.length; i++) {
+    const len = +(bounds[i] - from).toFixed(3);
+    // Una toma distinta de la anterior que dure lo bastante; si ninguna, el compás se salta.
+    const pick = [...order.slice(k % order.length), ...order.slice(0, k % order.length)]
+      .find((t) => t.durationS >= len && t.id !== segments[segments.length - 1]?.id);
+    if (!pick) { if (i === bounds.length - 1 && segments.length) segments[segments.length - 1].len = +(segments[segments.length - 1].len + len).toFixed(3); continue; }
+    segments.push({ id: pick.id, start: +((pick.durationS - len) * r()).toFixed(3), len });
+    if (i < bounds.length - 1) kept.push(bounds[i]);
+    from = bounds[i];
+    k = order.indexOf(pick) + 1;
+  }
+  if (segments.length < 2) return null;
+  const cutsAt = kept.slice(0, segments.length - 1);
+  return {
+    mode: 'mix', segments, transitions: segments.slice(1).map(() => ['cut', 0]),
+    beatCutsS: cutsAt,
+    ...(Number.isFinite(drop) && cutsAt.some((c) => Math.abs(c - drop) < 0.01) ? { dropCutS: +drop.toFixed(3) } : {}),
+  };
 }
 
 /**

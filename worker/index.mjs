@@ -13,7 +13,7 @@ import path from 'node:path';
 import { renderVariant, probe, run, PACE_SPEED, measureLoudness, musicGainFor, logoHasAlpha } from './render.mjs';
 import { classifyClip } from './classify.mjs';
 import { transcribe, chunkWords, SUB_STYLES } from './subtitles.mjs';
-import { brollAss, talkingAss, talkingHookLayout, zoomExpr, zoomWindows, lookFor, hashOf, INKS, BAND_H, effectiveLayout, readingSeconds } from './style.mjs';
+import { brollAss, talkingAss, talkingHookLayout, zoomExpr, zoomWindows, beatWindows, lookFor, hashOf, INKS, BAND_H, effectiveLayout, readingSeconds } from './style.mjs';
 import { clipZones, choosePosition, stillFrames } from './placement.mjs';
 import { clipFaces } from './faces.mjs';
 import { planSfx, sfxFiles } from './sfx.mjs';
@@ -26,6 +26,7 @@ import { trimWindow, mergeWords } from '../lib/takes.ts';
 import { assembleTakes, middleWindow, planCutList, buildSequence } from './takes.mjs';
 import { freeVoiceover, elevenVoiceover, cloneVoice, toM4a } from './voice.mjs';
 import { isFreeVoice, isOwnVoice, OWN_PREFIX, badLines } from '../lib/voices.ts';
+import { barTimes } from '../lib/trends.ts';
 
 const BUCKET = 'studio-clips';
 const MAX_ATTEMPTS = 3;
@@ -99,6 +100,8 @@ async function renderJob({ variant_id }) {
     const trend = p.trend_audio && typeof p.trend_audio === 'object' && p.trend_audio.nombre ? p.trend_audio : null;
     const dropS = trend && Number(trend.drop_s) > 0 ? Number(trend.drop_s) : null;
     const muted = Boolean(trend) && clip.kind === 'broll';
+    // Compases fuertes del audio en tendencia (segundos del vídeo): ahí van los cortes y cambios de escena.
+    const bars = trend ? barTimes(trend, 90) : [];
     // Patrón de edición del radar (lib/patterns.ts): duración, ritmo de cortes, transición y música.
     const pat = p.patron && typeof p.patron === 'object' ? p.patron : {};
     const patTarget = Number(pat.target_s) >= 3 ? Math.min(90, Number(pat.target_s)) : null;
@@ -114,7 +117,9 @@ async function renderJob({ variant_id }) {
       // El montaje va a la velocidad del ritmo elegido: el golpe del vídeo final está en dropS × velocidad.
       const speed = PACE_SPEED[p.pace] ?? 1;
       mixed = await brollSequence(clip, hashOf(variant.id) >>> 3, target, dir, dropS ? dropS * speed : null,
-        { cutEveryS: patEvery ? patEvery * speed : null, transition: patTransition });
+        bars.length
+          ? { cutAtS: bars.map((b) => b * speed) }
+          : { cutEveryS: patEvery ? patEvery * speed : null, transition: patTransition });
       input = mixed.output;
       cuts = mixed.cuts;
     } else {
@@ -143,6 +148,7 @@ async function renderJob({ variant_id }) {
     let blurAt = []; // saltos de zoom que pasan con desenfoque (Reglas-de-estilo)
     const { durationS } = await probe(input);
     let autoPosition = null;
+    let beatScene = []; // cambios de escena puestos en compases (para el informe)
     // Frase sobre clip: el vídeo dura algo menos de lo que se tarda en leer el
     // texto (≈ 3 palabras/s), así se ve dos veces. Nunca menos de 5 s.
     const maxOutS = clip.kind === 'broll' ? (patTarget ?? (p.phrase ? Math.max(5, readingSeconds(p.phrase) * 0.9) : 0)) : 0;
@@ -166,7 +172,10 @@ async function renderJob({ variant_id }) {
         }
         textAss = (outS) => brollAss({ text: p.phrase, keyword: p.keyword, accent: look.accent, ink: look.ink, font: look.font, layout: look.layout, position, durationS: outS });
       }
-      zoom = (outS) => zoomExpr({ kind: 'broll', motion: look.motion, durationS: outS });
+      // Clip único con audio en tendencia: un golpe de zoom en cada compás (el golpe fuerte, con desenfoque).
+      const punches = !mixed && bars.length ? bars.filter((b) => !dropS || Math.abs(b - dropS) > 0.05) : [];
+      zoom = (outS) => zoomExpr({ kind: 'broll', motion: look.motion, durationS: outS, punches });
+      if (punches.length) beatScene = punches;
     }
     if (clip.kind === 'talking') {
       let transcript = clip.transcript;
@@ -188,8 +197,11 @@ async function renderJob({ variant_id }) {
         const ass = talkingAss({ chunks: subs, accent: look.accent, ink: look.ink, font: look.font, hook: p.phrase || null, hookKeyword: p.keyword, hookLayout: look.layout, hookS, face });
         textAss = () => ass;
       }
-      zoom = zoomExpr({ kind: 'talking', chunks, everyS: patEvery });
-      zoomJumps = zoomWindows(chunks, patEvery).map(([a]) => a);
+      // Con audio en tendencia, los saltos de zoom van en sus compases; si no, por frases (o el ritmo del patrón).
+      const wins = bars.length ? beatWindows(bars, segments ? totalLength(segments) : durationS) : zoomWindows(chunks, patEvery);
+      zoom = zoomExpr({ kind: 'talking', chunks, everyS: patEvery, windows: wins });
+      zoomJumps = wins.map(([a]) => a);
+      if (bars.length) beatScene = zoomJumps;
       // Uno de cada tres saltos se hace con desenfoque de 0,2 s; el resto, corte seco.
       // Patrón del radar: «desenfoque» → todos; «corte» → ninguno.
       const hb = hashOf(variant.id) >>> 13;
@@ -332,6 +344,7 @@ async function renderJob({ variant_id }) {
       ...(endCard ? { end_card_done: true } : {}),
       ...(blurAt.length ? { blurs: blurAt.length } : {}),
       ...(dropDone ? { drop_scene: { at: dropS, how: dropDone } } : {}),
+      ...(mixed?.beatCutsS?.length || beatScene.length ? { beat_scenes: (mixed?.beatCutsS?.length ? mixed.beatCutsS.map((c) => +(c / (PACE_SPEED[p.pace] ?? 1)).toFixed(3)) : beatScene).filter((t) => t < report.outS) } : {}),
       ...(trend ? { trend_mix: muted ? 'mudo' : 'voz' } : {}),
       ...(musicDropDone ? { patron_drop_ok: true } : {}),
       qc: { ok: true, lufs: Number.isFinite(qc.I) ? qc.I : null, tp: Number.isFinite(qc.tp) ? qc.tp : null },

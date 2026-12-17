@@ -127,3 +127,18 @@ test('planCutList: patrón del radar con un corte cada 0,6 s y «0,5 s a negro»
   assert.deepEqual(q.transitions[0], ['cut', 0]);
   assert.deepEqual(q.transitions[1], ['fadeblack', 0.5]);
 });
+
+test('planCutList: con compases del audio en tendencia, un corte seco en cada compás y en el golpe', () => {
+  const bars = [1.247, 3.39, 5.533, 7.676, 9.819];
+  for (let h = 0; h < 20; h++) {
+    const p = planCutList({ takes: TAKES, h, targetS: 10, firstCutS: 3.39, cutAtS: bars });
+    assert.equal(p.mode, 'mix');
+    assert.equal(p.dropCutS, 3.39);
+    assert.ok(p.transitions.every((t) => t[0] === 'cut'));
+    let acc = 0;
+    const cuts = p.segments.slice(0, -1).map((s) => +(acc += s.len).toFixed(3));
+    assert.deepEqual(cuts, p.beatCutsS);
+    assert.ok(cuts.every((c) => bars.includes(c)));
+    for (const s of p.segments) assert.ok(TAKES.find((t) => t.id === s.id).durationS >= s.len);
+  }
+});

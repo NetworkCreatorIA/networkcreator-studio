@@ -350,6 +350,12 @@ export function talkingAss({ chunks, accent = ACCENTS.amarillo, ink = INKS.blanc
  * - fondo: "acercar" (100 → 108 % lento), "golpe" (112 → 100 % al empezar) o "alejar".
  */
 /** Tramos en que un vídeo hablando salta al 110 % (cada dos frases). Puro. */
+/** Saltos de zoom de un hablado en los compases del audio en tendencia: de cada compás hasta ~1,2 s después. Puro. */
+export function beatWindows(bars = [], durationS = Infinity) {
+  const b = bars.filter((t) => t >= 1.2 && t < durationS - 0.4);
+  return b.map((t, i) => [t, +Math.min(t + 1.2, (b[i + 1] ?? Infinity) - 0.1, durationS).toFixed(3)]).filter(([a, z]) => z > a + 0.2);
+}
+
 export function zoomWindows(chunks = [], everyS = null) {
   const wins = [];
   if (Number(everyS) > 0) {
@@ -370,16 +376,19 @@ export function zoomWindows(chunks = [], everyS = null) {
   return wins;
 }
 
-export function zoomExpr({ kind, motion = 'acercar', chunks = [], durationS = 10, everyS = null }) {
+export function zoomExpr({ kind, motion = 'acercar', chunks = [], durationS = 10, everyS = null, windows = null, punches = [] }) {
   const D = Math.max(0.5, +durationS.toFixed(3));
+  // Fondo con audio en tendencia: un golpe de zoom (sube y vuelve en 0,4 s) en cada compás.
+  const hits = punches.filter((t) => t > 0.3 && t < D - 0.3).map((t) => `0.07*max(0,1-(t-${t.toFixed(3)})/0.4)*gte(t,${t.toFixed(3)})`);
+  const beat = hits.length ? `+${hits.join('+')}` : '';
   if (kind === 'talking') {
-    const wins = zoomWindows(chunks, everyS).map(([a, b]) => `between(t,${a.toFixed(2)},${b.toFixed(2)})`);
+    const wins = (windows ?? zoomWindows(chunks, everyS)).map(([a, b]) => `between(t,${a.toFixed(2)},${b.toFixed(2)})`);
     const jumps = wins.length ? `+0.1*(${wins.join('+')})` : '';
     return `min(1.12,1+0.08*pow(max(0,1-t/1.2),2)${jumps})`;
   }
-  if (motion === 'golpe') return '1+0.12*pow(max(0,1-t/0.6),2)';
-  if (motion === 'alejar') return `1.08-0.08*min(1,t/${D})`;
-  return `1+0.08*min(1,t/${D})`;
+  if (motion === 'golpe') return `1+0.12*pow(max(0,1-t/0.6),2)${beat}`;
+  if (motion === 'alejar') return `1.08-0.08*min(1,t/${D})${beat}`;
+  return `1+0.08*min(1,t/${D})${beat}`;
 }
 
 export const MOTIONS = ['acercar', 'golpe', 'alejar'];

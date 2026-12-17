@@ -1,4 +1,4 @@
-import { dropLabel, type TrendAudio } from '@/lib/trends';
+import { dropLabel, songLabel, type TrendAudio } from '@/lib/trends';
 
 const STATE: Record<string, string> = { en_pico: 'en pico', subiendo: 'subiendo', bajando: 'bajando' };
 
@@ -28,6 +28,7 @@ export default function TrendAudioHint({
     );
   }
   const at = dropLabel(audio.drop_s);
+  const from = songLabel(audio.inicio_s);
   const mix = kind === 'talking'
     ? 'Deja tu voz y baja el audio en tendencia al 10-20 %.'
     : 'El vídeo va mudo a propósito: solo sonará el audio en tendencia.';
@@ -36,7 +37,10 @@ export default function TrendAudioHint({
       <span style={{ fontWeight: 600, color: '#b6a6ff' }}>♫ Sin música · audio en tendencia</span>
       <span>
         Añade <strong>«{audio.nombre}»</strong> en Instagram
-        {at ? <> y colócalo para que el golpe caiga en el <strong>{at}</strong>{sceneAtDrop ? ' (justo en el cambio de escena)' : ''}</> : null}
+        {from ? (
+          <>, mueve el tramo para que empiece en el <strong>{from}</strong> de la canción y el golpe caerá{' '}
+            {sceneAtDrop ? 'justo en el cambio de escena' : at ? <>en el <strong>{at}</strong> del vídeo</> : 'en su sitio'}</>
+        ) : at ? <> y colócalo para que el golpe caiga en el <strong>{at}</strong>{sceneAtDrop ? ' (justo en el cambio de escena)' : ''}</> : null}
         {STATE[audio.estado] ? <span className="muted"> · {STATE[audio.estado]}</span> : null}
         {audio.url ? <> · <a href={audio.url} target="_blank" rel="noopener noreferrer" style={{ color: '#b6a6ff' }}>abrir audio</a></> : null}
       </span>

@@ -278,3 +278,9 @@ test('saltos de zoom con ritmo de patrón: uno cada X s como poco, al empezar un
   for (let i = 1; i < w.length; i++) assert.ok(w[i][0] - w[i - 1][0] >= 2 - 1e-9);
   assert.ok(w[0][0] >= 1.2);
 });
+
+test('hablado con audio en tendencia: saltos de zoom en los compases', async () => {
+  const { beatWindows, zoomExpr } = await import('./style.mjs');
+  assert.deepEqual(beatWindows([1.247, 3.39, 5.533], 6), [[1.247, 2.447], [3.39, 4.59], [5.533, 6]]);
+  assert.match(zoomExpr({ kind: 'broll', durationS: 8, punches: [3.39] }), /gte\(t,3\.390\)/);
+});

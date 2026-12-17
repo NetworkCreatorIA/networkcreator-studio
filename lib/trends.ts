@@ -13,7 +13,7 @@ export type TrendState = (typeof TREND_STATES)[number];
 
 export const TREND_WINDOW_DAYS = 14;
 export const TREND_COLUMNS =
-  'id, fecha, tipo, texto, ejemplo, cuenta_origen, multiplo_visitas, num_reels, estado, audio_nombre, audio_url, audio_drop_s';
+  'id, fecha, tipo, texto, ejemplo, cuenta_origen, multiplo_visitas, num_reels, estado, audio_nombre, audio_url, audio_drop_s, audio_inicio_s, audio_bpm, audio_compases_s';
 
 export type Trend = {
   id: string;
@@ -27,11 +27,39 @@ export type Trend = {
   estado: TrendState;
   audio_nombre: string | null;
   audio_url: string | null;
-  audio_drop_s: number | null;
+  audio_drop_s: number | null; // segundo DEL VÍDEO donde cae el golpe
+  audio_inicio_s?: number | null; // segundo de la canción desde el que ponerla en Instagram
+  audio_bpm?: number | null;
+  audio_compases_s?: number[] | null; // segundos del vídeo de cada compás fuerte (cada 4 pulsos)
 };
 
 /** Audio en tendencia que se le recomienda a un reel (se guarda en params.trend_audio). */
-export type TrendAudio = { id: string; nombre: string; url: string | null; drop_s: number | null; estado: TrendState };
+export type TrendAudio = {
+  id: string;
+  nombre: string;
+  url: string | null;
+  drop_s: number | null; // segundo del vídeo donde cae el golpe
+  estado: TrendState;
+  inicio_s?: number | null; // segundo de la canción desde el que ponerla en Instagram
+  bpm?: number | null;
+  compases_s?: number[]; // segundos del vídeo de cada compás fuerte
+};
+
+/**
+ * Compases fuertes (cada 4 pulsos) en segundos del vídeo hasta maxS: los del radar o, si no
+ * vienen, calculados con el BPM y el golpe (el golpe cae en un compás). Ordenados, sin repetir. Puro.
+ */
+export function barTimes(a: { compases_s?: number[] | null; bpm?: number | null; drop_s?: number | null }, maxS = 90): number[] {
+  const given = (a.compases_s ?? []).map(Number).filter((x) => Number.isFinite(x) && x >= 0 && x <= maxS);
+  if (given.length) return [...new Set(given.map((x) => +x.toFixed(3)))].sort((x, y) => x - y);
+  const bpm = Number(a.bpm);
+  const drop = Number(a.drop_s);
+  if (!(bpm >= 40 && bpm <= 250) || !(drop >= 0)) return [];
+  const bar = (4 * 60) / bpm;
+  const out: number[] = [];
+  for (let t = drop - Math.floor(drop / bar) * bar; t <= maxS + 1e-9; t += bar) out.push(+t.toFixed(3));
+  return out;
+}
 
 const STATE_RANK: Record<TrendState, number> = { en_pico: 0, subiendo: 1, bajando: 2, obsoleto: 3 };
 
@@ -112,6 +140,9 @@ export function trendAudios(trends: readonly Trend[]): TrendAudio[] {
       url: t.audio_url && /^https:\/\//.test(t.audio_url) ? t.audio_url : null,
       drop_s: t.audio_drop_s === null || t.audio_drop_s === undefined ? null : Math.max(0, Number(t.audio_drop_s)),
       estado: t.estado,
+      inicio_s: Number(t.audio_inicio_s) >= 0 && t.audio_inicio_s !== null && t.audio_inicio_s !== undefined ? Number(t.audio_inicio_s) : null,
+      bpm: Number(t.audio_bpm) > 0 ? Number(t.audio_bpm) : null,
+      compases_s: barTimes({ compases_s: t.audio_compases_s ?? null, bpm: t.audio_bpm ?? null, drop_s: t.audio_drop_s }),
     }));
 }
 
@@ -130,6 +161,13 @@ export function audiosForVariants(audios: readonly TrendAudio[], n: number): (Tr
 
 /** Grupo de la comparación audio en tendencia / música de la app (solo si hubo audio que recomendar). */
 export type AudioGroup = 'tendencia' | 'app';
+
+/** «0:07» para el segundo de la canción (redondeado: 6,98 → 0:07, como lo enseña Instagram). */
+export const songLabel = (s: number | null | undefined) => {
+  if (s === null || s === undefined || !(Number(s) >= 0)) return null;
+  const r = Math.round(Number(s));
+  return `${Math.floor(r / 60)}:${String(r % 60).padStart(2, '0')}`;
+};
 
 /** «0:12» */
 export const dropLabel = (s: number | null) =>
