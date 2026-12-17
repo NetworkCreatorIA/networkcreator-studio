@@ -1,14 +1,17 @@
 // Escenas reales del Formato C: cuando el guion habla de algo que se ve (un oficio, un
 // deporte, un evento con gente…), el tablero pone un vídeo real a pantalla completa.
 //
-// Orden: 1) vídeo vertical de Pexels, 2) foto vertical de Pexels, 3) imagen generada por IA
-// (Replicate flux-schnell o, si no, OpenAI). Las claves van en variables del servidor
-// (PEXELS_API_KEY, REPLICATE_API_TOKEN / OPENAI_API_KEY); sin ninguna, la escena es un titular.
+// Orden: 0) biblioteca compartida (lo que ya se bajó o generó para cualquier usuario, gratis),
+// 1) vídeo vertical de Pexels, 2) foto vertical de Pexels, 3) imagen generada por IA
+// (Replicate flux-schnell o, si no, OpenAI). Lo nuevo se guarda en la biblioteca con sus
+// etiquetas para la próxima vez. Pexels e IA tienen tope al mes por usuario (REAL_MONTHLY);
+// reutilizar de la biblioteca no cuenta.
+// Claves en variables del servidor (PEXELS_API_KEY, REPLICATE_API_TOKEN / OPENAI_API_KEY).
 //
-// Igual que los sonidos de Pixabay: estos archivos solo existen dentro del render, en la
-// carpeta temporal del trabajo, y se borran con ella. Nunca se suben ni se listan.
+// Igual que los sonidos de Pixabay: la biblioteca está en un bucket privado al que solo entra
+// el worker, y los archivos solo se usan dentro del render. Nunca se listan ni se descargan.
 
-import { mkdir, readdir, writeFile, rm } from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { run } from './render.mjs';
 
@@ -18,6 +21,8 @@ const FPS = 30;
 const API_T = 20_000;
 const DL_T = 90_000;
 const FIT = `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H}`;
+const LIB_MAX_S = 15;
+const LIB_BUCKET = 'studio-scenes';
 const AI_STYLE = 'photorealistic vertical photo, natural light, candid, no text, no captions, no logos, no watermark, no famous people';
 
 /** El archivo de vídeo de Pexels que se baja: vertical, mp4, cerca de 1920 de alto y sin 4K. */
@@ -54,6 +59,13 @@ async function videoFrames(src, outDir, durS, clipS) {
   await run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-stream_loop', '-1', '-ss', String(ss), '-i', src,
     '-t', String(durS), '-an', '-vf', `fps=${FPS},${FIT}`, '-q:v', '5', '-start_number', '0', path.join(outDir, '%05d.jpg')]);
   return (await readdir(outDir)).filter((f) => f.endsWith('.jpg')).length;
+}
+
+/** Copia para la biblioteca: 1080x1920, 30 fps, sin audio, máx. LIB_MAX_S segundos. */
+async function libraryClip(src, out) {
+  await run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-i', src, '-t', String(LIB_MAX_S), '-an', '-vf', `fps=${FPS},${FIT}`,
+    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '24', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out]);
+  return out;
 }
 
 /** Imagen a 1080x1920 en JPEG (encuadrada al centro). */
@@ -93,6 +105,89 @@ async function aiImage({ prompt, file, env, fetchImpl }) {
   return null;
 }
 
+/** Tope al mes por usuario de escenas NUEVAS (reutilizar de la biblioteca no cuenta). */
+export const REAL_MONTHLY = {
+  basico: { pexels: 60, ia: 10 },
+  pro: { pexels: 150, ia: 30 },
+};
+export const realQuota = (plan) => REAL_MONTHLY[plan] ?? { pexels: 0, ia: 0 };
+
+/** Cuántos vídeos de la biblioteca parecidos bastan para dejar de buscar nuevos en Pexels. */
+export const LIB_ENOUGH = 3;
+
+const STOP = new Set(['a', 'an', 'the', 'of', 'in', 'on', 'at', 'with', 'and', 'or', 'for', 'to', 'from', 'by', 'is', 'are', 'doing', 'making', 'some', 'very', 'close', 'up', 'closeup', 'shot', 'video', 'photo', 'vertical']);
+
+/** Etiquetas de una búsqueda: palabras en minúscula, sin relleno y sin plural simple. */
+export function sceneTags(q) {
+  const out = [];
+  for (let w of String(q ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/)) {
+    if (!w || STOP.has(w) || w.length < 2) continue;
+    if (w.length > 3 && w.endsWith('s') && !w.endsWith('ss')) w = w.slice(0, -1);
+    if (!out.includes(w)) out.push(w);
+  }
+  return out.slice(0, 8);
+}
+
+/**
+ * Parecido entre lo que se busca y una escena guardada (0-1): la parte de las palabras
+ * buscadas que tiene la guardada, penalizando si la guardada trae muchas que no se piden.
+ */
+export function tagScore(want, have) {
+  if (!want.length || !have?.length) return 0;
+  const hit = want.filter((w) => have.includes(w)).length;
+  if (!hit) return 0;
+  const recall = hit / want.length;
+  const precision = hit / have.length;
+  return +(recall * 0.75 + precision * 0.25).toFixed(3);
+}
+
+/** Escenas de la biblioteca que valen para esta búsqueda, la mejor primero (vídeo > foto; menos usada). */
+export function rankLibrary(rows, want, exclude = new Set()) {
+  const minHit = want.length <= 1 ? 1 : 2;
+  return (rows ?? [])
+    .filter((r) => !exclude.has(r.id) && want.filter((w) => r.tags?.includes(w)).length >= Math.min(minHit, want.length))
+    .map((r) => ({ ...r, score: tagScore(want, r.tags) }))
+    .filter((r) => r.score >= 0.6)
+    .sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'video' ? -1 : 1) || b.score - a.score || a.uses - b.uses);
+}
+
+/** Biblioteca sobre Supabase (service role). */
+export function supabaseLibrary(supabase) {
+  return {
+    async find(tags) {
+      const { data, error } = await supabase.from('studio_scene_assets').select('id, tags, kind, source, source_id, storage_path, duration_s, uses').overlaps('tags', tags).limit(50);
+      if (error) throw error;
+      return data ?? [];
+    },
+    async counts(userId) {
+      const since = new Date();
+      since.setUTCDate(1);
+      since.setUTCHours(0, 0, 0, 0);
+      const n = async (source) => {
+        const { count } = await supabase.from('studio_scene_assets').select('id', { count: 'exact', head: true })
+          .eq('created_by', userId).eq('source', source).gte('created_at', since.toISOString());
+        return count ?? 0;
+      };
+      return { pexels: await n('pexels'), ia: await n('ia') };
+    },
+    async fetch(row, file) {
+      const { data, error } = await supabase.storage.from(LIB_BUCKET).download(row.storage_path);
+      if (error) throw error;
+      await writeFile(file, Buffer.from(await data.arrayBuffer()));
+      supabase.from('studio_scene_assets').update({ uses: (row.uses ?? 0) + 1, last_used_at: new Date().toISOString() }).eq('id', row.id).then(() => {}, () => {});
+      return file;
+    },
+    async save(meta, file) {
+      const ext = meta.kind === 'video' ? 'mp4' : 'jpg';
+      const storage_path = `${meta.source}/${meta.source_id ?? crypto.randomUUID()}.${ext}`;
+      const up = await supabase.storage.from(LIB_BUCKET).upload(storage_path, await readFile(file), { contentType: meta.kind === 'video' ? 'video/mp4' : 'image/jpeg', upsert: true });
+      if (up.error) throw up.error;
+      const { error } = await supabase.from('studio_scene_assets').insert({ ...meta, storage_path });
+      if (error && error.code !== '23505') throw error;
+    },
+  };
+}
+
 /** ¿Hay alguna clave para escenas reales? */
 export const hasRealSource = (env = process.env) => Boolean(env.PEXELS_API_KEY || env.REPLICATE_API_TOKEN || env.OPENAI_API_KEY);
 
@@ -100,54 +195,104 @@ export const hasRealSource = (env = process.env) => Boolean(env.PEXELS_API_KEY |
  * Resuelve las escenas reales (board.mjs realScenes) dentro de `dir`.
  * Devuelve { [gi]: { kind: 'video', base, frames } | { kind: 'img', src } } con rutas relativas
  * a `dir` (donde está board.html). Una escena que falla se queda sin entrada (será un titular).
+ * library: supabaseLibrary(...) o null (sin biblioteca); userId y plan para el tope del mes.
  */
-export async function resolveReal(wanted, { dir, env = process.env, fetchImpl = fetch, log = console.log } = {}) {
+export async function resolveReal(wanted, { dir, userId = null, plan = 'none', library = null, env = process.env, fetchImpl = fetch, log = console.log } = {}) {
   const out = {};
-  if (!wanted?.length || !hasRealSource(env)) return out;
-  const used = new Set();
-  const usedPhotos = new Set();
+  if (!wanted?.length) return out;
+  if (!library && !hasRealSource(env)) return out;
+  await mkdir(dir, { recursive: true });
+  const quota = realQuota(plan);
+  const spent = library && userId ? await library.counts(userId).catch(() => ({ ...quota })) : { pexels: 0, ia: 0 };
+  const left = { pexels: Math.max(0, quota.pexels - spent.pexels), ia: Math.max(0, quota.ia - spent.ia) };
+  const usedLib = new Set();
+  const usedSrc = new Set();
   const pex = env.PEXELS_API_KEY ? { headers: { Authorization: env.PEXELS_API_KEY } } : null;
+  const remember = async (meta, file) => {
+    if (!library) return;
+    await library.save({ ...meta, created_by: userId }, file).catch((e) => log(`[escena] no se ha guardado en la biblioteca: ${e?.message ?? e}`));
+  };
+
   for (const sc of wanted) {
     const rel = `real/g${sc.gi}`;
     const abs = path.join(dir, rel);
+    const tags = sceneTags(sc.buscar);
     const q = encodeURIComponent(sc.buscar);
+    const useVideo = async (file, clipS) => {
+      const frames = await videoFrames(file, abs, sc.dur, clipS);
+      if (frames > 0) out[sc.gi] = { kind: 'video', base: `${rel}/`, frames };
+      return frames > 0;
+    };
+    const useImage = async (file) => {
+      await mkdir(abs, { recursive: true });
+      await fitImage(file, path.join(abs, 'foto.jpg'));
+      out[sc.gi] = { kind: 'img', src: `${rel}/foto.jpg` };
+      return true;
+    };
     try {
-      if (pex) {
-        // 1. Vídeo.
+      // 0. Biblioteca compartida.
+      const lib = library && tags.length ? rankLibrary(await library.find(tags).catch(() => []), tags, usedLib) : [];
+      for (const r of lib) if (r.source_id) usedSrc.add(`${r.source}:${r.source_id}`);
+      const libVideos = lib.filter((r) => r.kind === 'video');
+      const fromLib = async (r) => {
+        usedLib.add(r.id);
+        const f = await library.fetch(r, path.join(dir, `lib-g${sc.gi}.${r.kind === 'video' ? 'mp4' : 'jpg'}`));
+        const ok = r.kind === 'video' ? await useVideo(f, Number(r.duration_s) || 0) : await useImage(f);
+        await rm(f, { force: true });
+        if (ok) log(`[escena] g${sc.gi} «${sc.buscar}»: de la biblioteca (${r.kind})`);
+        return ok;
+      };
+      if (libVideos.length >= LIB_ENOUGH && (await fromLib(libVideos[0]))) continue;
+
+      // 1. Vídeo nuevo de Pexels (dentro del tope).
+      if (pex && left.pexels > 0) {
         const vs = await getJson(fetchImpl, `https://api.pexels.com/videos/search?query=${q}&orientation=portrait&per_page=15`, pex).catch(() => null);
-        const v = pickVideo(vs?.videos, sc.dur, used);
+        const v = pickVideo((vs?.videos ?? []).filter((x) => !usedSrc.has(`pexels:v${x.id}`)), sc.dur);
         if (v) {
-          used.add(v.id);
+          usedSrc.add(`pexels:v${v.id}`);
           await mkdir(abs, { recursive: true });
-          const src = await download(fetchImpl, pickVideoFile(v.video_files).link, path.join(dir, `real-g${sc.gi}.mp4`));
-          const frames = await videoFrames(src, abs, sc.dur, Number(v.duration) || 0).finally(() => rm(src, { force: true }));
-          if (frames > 0) {
-            out[sc.gi] = { kind: 'video', base: `${rel}/`, frames };
-            log(`[escena] g${sc.gi} «${sc.buscar}»: vídeo ${v.id} (${frames} fotogramas)`);
+          const raw = await download(fetchImpl, pickVideoFile(v.video_files).link, path.join(dir, `real-g${sc.gi}.raw`));
+          const clip = await libraryClip(raw, path.join(dir, `real-g${sc.gi}.mp4`)).finally(() => rm(raw, { force: true }));
+          const clipS = Math.min(LIB_MAX_S, Number(v.duration) || LIB_MAX_S);
+          if (await useVideo(clip, clipS)) {
+            left.pexels--;
+            await remember({ tags, query: sc.buscar, kind: 'video', source: 'pexels', source_id: `v${v.id}`, duration_s: clipS }, clip);
+            await rm(clip, { force: true });
+            log(`[escena] g${sc.gi} «${sc.buscar}»: vídeo nuevo de Pexels ${v.id}`);
             continue;
           }
         }
-        // 2. Foto.
+      }
+      // Lo que haya en la biblioteca (vídeo o foto) antes de gastar más.
+      if (lib[0] && (await fromLib(lib[0]))) continue;
+
+      // 2. Foto nueva de Pexels.
+      if (pex && left.pexels > 0) {
         const ps = await getJson(fetchImpl, `https://api.pexels.com/v1/search?query=${q}&orientation=portrait&per_page=10`, pex).catch(() => null);
-        const ph = (ps?.photos ?? []).find((x) => x?.src?.original && !usedPhotos.has(x.id));
+        const ph = (ps?.photos ?? []).find((x) => x?.src?.original && !usedSrc.has(`pexels:p${x.id}`));
         if (ph) {
-          usedPhotos.add(ph.id);
-          await mkdir(abs, { recursive: true });
+          usedSrc.add(`pexels:p${ph.id}`);
           const raw = await download(fetchImpl, `${ph.src.original}?auto=compress&cs=tinysrgb&h=2000`, path.join(dir, `real-g${sc.gi}.src`));
-          await fitImage(raw, path.join(abs, 'foto.jpg')).finally(() => rm(raw, { force: true }));
-          out[sc.gi] = { kind: 'img', src: `${rel}/foto.jpg` };
-          log(`[escena] g${sc.gi} «${sc.buscar}»: foto ${ph.id}`);
+          await useImage(raw).finally(() => rm(raw, { force: true }));
+          left.pexels--;
+          await remember({ tags, query: sc.buscar, kind: 'image', source: 'pexels', source_id: `p${ph.id}` }, path.join(abs, 'foto.jpg'));
+          log(`[escena] g${sc.gi} «${sc.buscar}»: foto nueva de Pexels ${ph.id}`);
           continue;
         }
       }
-      // 3. Imagen generada.
-      await mkdir(abs, { recursive: true });
-      const raw = await aiImage({ prompt: sc.prompt, file: path.join(dir, `real-g${sc.gi}.ai`), env, fetchImpl });
-      if (raw) {
-        await fitImage(raw, path.join(abs, 'foto.jpg')).finally(() => rm(raw, { force: true }));
-        out[sc.gi] = { kind: 'img', src: `${rel}/foto.jpg` };
-        log(`[escena] g${sc.gi} «${sc.buscar}»: imagen generada`);
+
+      // 3. Imagen generada (dentro del tope).
+      if (left.ia > 0 && (env.REPLICATE_API_TOKEN || env.OPENAI_API_KEY)) {
+        const raw = await aiImage({ prompt: sc.prompt, file: path.join(dir, `real-g${sc.gi}.ai`), env, fetchImpl });
+        if (raw) {
+          await useImage(raw).finally(() => rm(raw, { force: true }));
+          left.ia--;
+          await remember({ tags, query: sc.buscar, kind: 'image', source: 'ia', source_id: null }, path.join(abs, 'foto.jpg'));
+          log(`[escena] g${sc.gi} «${sc.buscar}»: imagen generada`);
+          continue;
+        }
       }
+      log(`[escena] g${sc.gi} «${sc.buscar}»: sin imagen (titular)${left.pexels + left.ia === 0 ? ' · tope del mes' : ''}`);
     } catch (e) {
       log(`[escena] g${sc.gi} «${sc.buscar}» sin imagen: ${e?.message ?? e}`);
     }

@@ -1,6 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pickVideo, pickVideoFile, resolveReal, hasRealSource } from './stock.mjs';
+import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { pickVideo, pickVideoFile, resolveReal, hasRealSource, sceneTags, tagScore, rankLibrary, realQuota } from './stock.mjs';
 
 test('Pexels: archivo vertical cerca de 1920 sin 4K, vídeo no repetido y largo', () => {
   const files = [
@@ -20,7 +24,24 @@ test('Pexels: archivo vertical cerca de 1920 sin 4K, vídeo no repetido y largo'
   assert.equal(pickVideo([], 6), null);
 });
 
-test('sin claves no se busca nada', async () => {
+test('etiquetas y parecido para reutilizar la biblioteca', () => {
+  assert.deepEqual(sceneTags('A barber doing a fade haircut with clippers'), ['barber', 'fade', 'haircut', 'clipper']);
+  assert.deepEqual(sceneTags('Martial arts sparring'), ['martial', 'art', 'sparring']);
+  assert.equal(tagScore(['barber', 'fade'], ['barber', 'fade', 'haircut']), 0.917);
+  assert.equal(tagScore(['boxing'], ['barber']), 0);
+  const rows = [
+    { id: 'img', kind: 'image', tags: ['barber', 'fade', 'haircut'], uses: 0 },
+    { id: 'v1', kind: 'video', tags: ['barber', 'fade', 'haircut'], uses: 9 },
+    { id: 'v2', kind: 'video', tags: ['barber', 'fade', 'haircut', 'clipper'], uses: 1 },
+    { id: 'shop', kind: 'video', tags: ['barber', 'shop', 'interior', 'chair'], uses: 0 }, // solo comparte «barber»
+  ];
+  assert.deepEqual(rankLibrary(rows, sceneTags('barber fade haircut')).map((r) => r.id), ['v1', 'v2', 'img']);
+  assert.deepEqual(rankLibrary(rows, sceneTags('barber fade haircut'), new Set(['v1'])).map((r) => r.id), ['v2', 'img']);
+  assert.deepEqual(realQuota('none'), { pexels: 0, ia: 0 });
+  assert.ok(realQuota('pro').ia > realQuota('basico').ia);
+});
+
+test('sin claves ni biblioteca no se busca nada', async () => {
   assert.equal(hasRealSource({}), false);
   let calls = 0;
   const out = await resolveReal([{ gi: 0, buscar: 'x', prompt: 'x', dur: 3 }], { dir: '/tmp', env: {}, fetchImpl: () => calls++ });
@@ -28,11 +49,53 @@ test('sin claves no se busca nada', async () => {
   assert.equal(calls, 0);
 });
 
-test('si Pexels falla, la escena se queda sin imagen (titular) y no rompe el render', async () => {
-  const logs = [];
-  const fetchImpl = async () => ({ ok: false, status: 500, json: async () => ({}) });
-  const out = await resolveReal([{ gi: 0, buscar: 'barber', prompt: 'barber', dur: 3 }], {
-    dir: '/tmp/stock-test', env: { PEXELS_API_KEY: 'k' }, fetchImpl, log: (m) => logs.push(m),
-  });
-  assert.deepEqual(out, {});
+test('lo nuevo se guarda en la biblioteca, el siguiente usuario lo reutiliza gratis y el tope se respeta', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'stock-'));
+  try {
+    const vid = path.join(dir, 'src.mp4');
+    const jpg = path.join(dir, 'src.jpg');
+    execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=360x640:rate=25:duration=3', '-pix_fmt', 'yuv420p', vid]);
+    execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=red:size=400x600', '-frames:v', '1', jpg]);
+    const store = [];
+    const library = {
+      find: async (tags) => store.filter((r) => r.tags.some((t) => tags.includes(t))),
+      counts: async (uid) => ({ pexels: store.filter((r) => r.created_by === uid && r.source === 'pexels').length, ia: store.filter((r) => r.created_by === uid && r.source === 'ia').length }),
+      fetch: async (r, file) => { await writeFile(file, r.bytes); store.find((x) => x.id === r.id).uses++; return file; },
+      save: async (meta, file) => { store.push({ ...meta, id: `a${store.length}`, uses: 1, bytes: await readFile(file) }); },
+    };
+    const calls = [];
+    const fetchImpl = async (url) => {
+      const u = String(url);
+      calls.push(u);
+      const json = (o) => ({ ok: true, status: 200, json: async () => o });
+      if (u.includes('videos/search')) return json({ videos: u.includes('boxing') ? [] : [{ id: 7, width: 360, height: 640, duration: 3, video_files: [{ link: 'https://videos.pexels.com/v.mp4', file_type: 'video/mp4', width: 360, height: 640 }] }] });
+      if (u.includes('v1/search')) return json({ photos: [{ id: 9, src: { original: 'https://images.pexels.com/p.jpg' } }] });
+      const b = await readFile(u.includes('.mp4') ? vid : jpg);
+      return { ok: true, status: 200, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.length) };
+    };
+    const env = { PEXELS_API_KEY: 'k' };
+    const log = (m) => process.env.DBG && console.log(m);
+    const want = [{ gi: 0, buscar: 'barber fade haircut', prompt: 'x', dur: 1 }, { gi: 2, buscar: 'boxing gym', prompt: 'x', dur: 1 }];
+    const a = await resolveReal(want, { dir: path.join(dir, 'a'), userId: 'u1', plan: 'basico', library, env, fetchImpl, log });
+    assert.equal(a[0].kind, 'video');
+    assert.equal(a[0].frames, 30);
+    assert.equal(a[2].kind, 'img'); // sin vídeo de boxeo → foto
+    assert.deepEqual(store.map((r) => [r.kind, r.source, r.source_id, r.created_by]), [['video', 'pexels', 'v7', 'u1'], ['image', 'pexels', 'p9', 'u1']]);
+
+    // Otro usuario sin claves y sin plan: reutiliza la biblioteca, sin llamar a nadie.
+    calls.length = 0;
+    const b = await resolveReal([{ gi: 1, buscar: 'Barber fade haircuts', prompt: 'x', dur: 1 }], { dir: path.join(dir, 'b'), userId: 'u2', plan: 'none', library, env: {}, fetchImpl, log });
+    assert.equal(b[1].kind, 'video');
+    assert.equal(calls.length, 0);
+    assert.equal(store[0].uses, 2);
+
+    // Tope del mes: un usuario Básico que ya ha gastado sus búsquedas no baja nada nuevo.
+    for (let i = 0; i < realQuota('basico').pexels; i++) store.push({ id: `x${i}`, tags: ['zz'], kind: 'image', source: 'pexels', created_by: 'u3', uses: 1 });
+    calls.length = 0;
+    const c = await resolveReal([{ gi: 0, buscar: 'surfing wave', prompt: 'x', dur: 1 }], { dir: path.join(dir, 'c'), userId: 'u3', plan: 'basico', library, env, fetchImpl, log });
+    assert.deepEqual(c, {});
+    assert.equal(calls.length, 0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

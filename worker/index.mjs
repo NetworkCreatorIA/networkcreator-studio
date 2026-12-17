@@ -28,7 +28,7 @@ import { freeVoiceover, elevenVoiceover, cloneVoice, toM4a } from './voice.mjs';
 import { isFreeVoice, isOwnVoice, OWN_PREFIX, badLines } from '../lib/voices.ts';
 import { barTimes } from '../lib/trends.ts';
 import { boardHtml, renderBoard, realScenes } from './board.mjs';
-import { resolveReal } from './stock.mjs';
+import { resolveReal, supabaseLibrary } from './stock.mjs';
 import { mixAnimation, animSfx, animMusicGain } from './animmix.mjs';
 import { igLoop } from './igpublish.mjs';
 import { cutStats, parseSceneTimes, REF_MAX_S, REF_FRAMES } from '../lib/reference.ts';
@@ -645,7 +645,8 @@ async function renderAnimationJob({ animation_id }) {
     let reales = {};
     if (wanted.length) {
       progress(12, 'Buscando imágenes reales');
-      reales = await resolveReal(wanted, { dir }).catch((e) => (console.warn('[escena]', e?.message ?? e), {}));
+      const prof = (await supabase.from('studio_profiles').select('plan').eq('user_id', an.user_id).maybeSingle()).data;
+      reales = await resolveReal(wanted, { dir, userId: an.user_id, plan: prof?.plan ?? 'none', library: supabaseLibrary(supabase) }).catch((e) => (console.warn('[escena]', e?.message ?? e), {}));
     }
     const board = boardHtml(an.plan, timings, { paleta: v.paleta, subtitulos: v.subtitulos, final: v.final, reales });
     progress(15, 'Dibujando las escenas');
