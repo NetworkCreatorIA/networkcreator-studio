@@ -30,6 +30,7 @@ import { barTimes } from '../lib/trends.ts';
 import { boardHtml, renderBoard } from './board.mjs';
 import { mixAnimation, animSfx, animMusicGain } from './animmix.mjs';
 import { igLoop } from './igpublish.mjs';
+import { cutStats, parseSceneTimes, REF_MAX_S, REF_FRAMES } from '../lib/reference.ts';
 
 const BUCKET = 'studio-clips';
 const MAX_ATTEMPTS = 3;
@@ -700,9 +701,72 @@ async function renderAnimationJob({ animation_id }) {
   }
 }
 
+/**
+ * «Hazlo como este»: mide el reel que le gusta al usuario (cortes, voz, ritmo de
+ * palabras, fotogramas) y BORRA el vídeo enseguida. La IA (en la web) saca la
+ * estructura de estas medidas; el vídeo de otro nunca se guarda ni se reutiliza.
+ */
+async function analyzeReferenceJob({ reference_id }) {
+  const { data: ref, error } = await supabase.from('studio_references').select('*').eq('id', reference_id).single();
+  if (error) throw error;
+  if (!['queued', 'measuring'].includes(ref.status)) return;
+  const set = (patch) => supabase.from('studio_references').update(patch).eq('id', ref.id);
+  await set({ status: 'measuring', progress: 5, error: null });
+  const dir = await mkdtemp(path.join(tmpdir(), 'studio-ref-'));
+  try {
+    if (!ref.storage_path) throw new Error('El vídeo ya no está: vuelve a subirlo');
+    const dl = await supabase.storage.from(BUCKET).download(ref.storage_path);
+    if (dl.error) throw dl.error;
+    const input = path.join(dir, 'in' + (path.extname(ref.storage_path) || '.mp4'));
+    await writeFile(input, Buffer.from(await dl.data.arrayBuffer()));
+    const meta = await probe(input);
+    if (!(meta.durationS > 0)) throw new Error('No se puede leer el vídeo');
+    if (meta.durationS > REF_MAX_S + 1) throw new Error(`Es muy largo (${Math.round(meta.durationS)} s): sube un reel de hasta 3 minutos`);
+    await set({ progress: 20 });
+    // Cortes de escena.
+    const { err } = await run('ffmpeg', ['-hide_banner', '-nostats', '-i', input, '-an', '-vf', "scale=180:-2,select='gt(scene,0.3)',showinfo", '-f', 'null', '-']);
+    const cuts = cutStats(parseSceneTimes(err), meta.durationS);
+    await set({ progress: 40 });
+    // Voz: ¿alguien habla? Si sí, qué dice (solo para entender la estructura; se borra al acabar).
+    let kind = 'broll';
+    let words = [];
+    let language = null;
+    if (meta.hasAudio) {
+      try { kind = (await classifyClip(input)).kind; } catch (e) { console.error(`[ref ${ref.id}] voz:`, e?.message ?? e); }
+      if (kind === 'talking') {
+        try { const t = await transcribe(input); words = t.words; language = t.language; } catch (e) { console.error(`[ref ${ref.id}] transcripción:`, e?.message ?? e); }
+      }
+    }
+    await set({ progress: 70 });
+    const stills = await stillFrames(input, meta.durationS, [...REF_FRAMES]);
+    for (const [i, buf] of stills.entries()) {
+      const up = await supabase.storage.from(BUCKET).upload(`${ref.user_id}/referencias/${ref.id}/f${i}.jpg`, buf, { contentType: 'image/jpeg', upsert: true });
+      if (up.error) throw up.error;
+    }
+    const spoken = words.filter((w) => w.text?.trim());
+    const metrics = {
+      duration_s: +meta.durationS.toFixed(1), has_audio: meta.hasAudio, voz: kind === 'talking',
+      ...cuts, frames: stills.length, language,
+      words: spoken.length, words_per_s: spoken.length ? +(spoken.length / meta.durationS).toFixed(2) : 0,
+      first_word_s: spoken[0]?.start ?? null,
+      transcript: spoken.map((w) => w.text.trim()).join(' ').slice(0, 3000),
+    };
+    await set({ status: 'measured', progress: 80, metrics });
+  } catch (e) {
+    await set({ status: 'failed', error: String(e?.message ?? e).slice(0, 500) });
+    throw e;
+  } finally {
+    // El vídeo de otro creador no se queda: fuera en cuanto está medido (o falla).
+    await supabase.storage.from(BUCKET).remove([ref.storage_path]).catch(() => {});
+    await supabase.from('studio_references').update({ storage_path: null }).eq('id', ref.id);
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
 const HANDLERS = {
   render_variant: renderJob, classify_clip: classifyJob, transcribe_clip: transcribeJob, assemble_takes: assembleJob,
   voiceover: voiceoverJob, clone_voice: cloneVoiceJob, render_animation: renderAnimationJob,
+  analyze_reference: analyzeReferenceJob,
 };
 
 async function tick() {
@@ -761,6 +825,7 @@ async function recoverOrphans() {
       .eq('status', 'running');
     if (dead && j.payload?.clip_id) await supabase.from('studio_clips').update({ status: 'failed' }).eq('id', j.payload.clip_id);
     if (dead && j.payload?.animation_id) await supabase.from('studio_animations').update({ status: 'failed' }).eq('id', j.payload.animation_id);
+    if (dead && j.payload?.reference_id) await supabase.from('studio_references').update({ status: 'failed', error: 'No se pudo medir el vídeo' }).eq('id', j.payload.reference_id);
     if (dead && j.payload?.variant_id) await supabase.from('studio_variants').update({ status: 'failed' }).eq('id', j.payload.variant_id);
     console.log(`[job ${j.id}] ${j.type} a medias tras reiniciar: ${dead ? 'falla' : 'otra vez a la cola'}`);
   }

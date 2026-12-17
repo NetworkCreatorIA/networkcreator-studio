@@ -99,7 +99,7 @@ export default async function InicioPage({ searchParams }: { searchParams: { ide
   }
 
   const { data: idea } = searchParams.idea
-    ? await supabase.from('studio_ideas').select('id, hook').eq('id', searchParams.idea).neq('status', 'recorded').maybeSingle()
+    ? await supabase.from('studio_ideas').select('id, hook, content').eq('id', searchParams.idea).neq('status', 'recorded').maybeSingle()
     : { data: null };
 
   const analyzing = all.filter((c) => c.status === 'uploaded' || c.status === 'processing').length;
@@ -151,14 +151,15 @@ export default async function InicioPage({ searchParams }: { searchParams: { ide
         </a>
       )}
 
-      <nav aria-label="Atajos" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
+      <nav aria-label="Atajos" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 10 }}>
+        <Shortcut href="/referencias" label="Hazlo como este" icon={<><rect x="3" y="3.5" width="8" height="13" rx="2" /><rect x="13" y="7.5" width="8" height="13" rx="2" /><path d="M8 19.5h2.5M10.5 19.5l-1.5-1.5M10.5 19.5L9 21" /></>} />
         <Shortcut href="/ideas" label="Ideas para grabar" icon={<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z" />} />
         <Shortcut href="/animaciones" label="Vídeo animado" icon={<><rect x="3.5" y="4" width="17" height="16" rx="3" /><path d="M10 9.2v5.6l4.6-2.8z" /></>} />
         <Shortcut href="/calendario" label="Calendario" icon={<><rect x="3.5" y="5" width="17" height="15.5" rx="3" /><path d="M3.5 10h17M8 3v4M16 3v4" /></>} />
         <Shortcut href="/perfil" label="Tu historia" icon={<><path d="M5 4h11l3 3v13H5z" /><path d="M8 10h8M8 14h8M8 18h5" /></>} />
       </nav>
 
-      <Uploader userId={userId} idea={idea} />
+      <Uploader userId={userId} idea={idea ? { id: idea.id, hook: idea.hook, kind: (idea.content as { kind?: string } | null)?.kind === 'broll' ? 'broll' : 'talking' } : null} />
 
       <section style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <h2 id="proyectos" style={{ fontSize: 20 }}>Tus proyectos</h2>

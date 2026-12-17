@@ -23,19 +23,22 @@ export async function registerClip(input: { path: string; fileName: string; kind
     takeKind = m.kind === 'broll' ? 'broll' : 'talking';
   }
 
-  // Grabación de una idea: tiene que ser suya (RLS) y siempre es un vídeo hablando.
+  // Grabación de una idea: tiene que ser suya (RLS). Es un vídeo hablando, salvo las de
+  // «Hazlo como este» con formato de frase sobre un clip (content.kind = 'broll').
   let ideaId: string | null = null;
+  let ideaKind: 'broll' | 'talking' = 'talking';
   if (input.ideaId && !takeOf) {
-    const { data: idea } = await supabase.from('studio_ideas').select('id').eq('id', input.ideaId).maybeSingle();
+    const { data: idea } = await supabase.from('studio_ideas').select('id, content').eq('id', input.ideaId).maybeSingle();
     if (!idea) throw new Error('No encuentro esa idea');
     ideaId = idea.id;
+    if ((idea.content as { kind?: string } | null)?.kind === 'broll') ideaKind = 'broll';
   }
 
   const { data: clip, error } = await supabase
     .from('studio_clips')
     .insert({
       user_id: userId,
-      kind: takeOf ? takeKind : ideaId ? 'talking' : input.kind,
+      kind: takeOf ? takeKind : ideaId ? ideaKind : input.kind,
       take_of: takeOf,
       kind_source: 'user',
       idea_id: ideaId,

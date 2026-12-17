@@ -20,7 +20,7 @@ const MAX_BYTES = 500 * 1024 * 1024;
  * Sube un archivo a Storage diciendo cuánto lleva (el cliente de Supabase no
  * da progreso). Misma ruta y permisos que supabase.storage.upload.
  */
-function uploadWithProgress(bucket: string, path: string, file: File, token: string, onProgress: (f: number) => void): Promise<string | null> {
+export function uploadWithProgress(bucket: string, path: string, file: File, token: string, onProgress: (f: number) => void): Promise<string | null> {
   return new Promise((resolve) => {
     const xhr = new XMLHttpRequest();
     const url = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/${bucket}/${path.split('/').map(encodeURIComponent).join('/')}`;
@@ -42,7 +42,7 @@ function uploadWithProgress(bucket: string, path: string, file: File, token: str
 }
 
 /** Barra de subida, con el aviso de no cerrar la app hasta el 100 %. */
-function UploadBar({ done, total, frac }: { done: number; total: number; frac: number }) {
+export function UploadBar({ done, total, frac }: { done: number; total: number; frac: number }) {
   const pct = Math.min(100, Math.round(((done + frac) / Math.max(1, total)) * 100));
   return (
     <div role="status" className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10, borderColor: '#7b5cff' }}>
@@ -60,7 +60,7 @@ function UploadBar({ done, total, frac }: { done: number; total: number; frac: n
   );
 }
 
-export default function Uploader({ userId, idea }: { userId: string; idea?: { id: string; hook: string } | null }) {
+export default function Uploader({ userId, idea }: { userId: string; idea?: { id: string; hook: string; kind?: 'broll' | 'talking' } | null }) {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [kind, setKind] = useState<Kind>('broll');
@@ -107,7 +107,7 @@ export default function Uploader({ userId, idea }: { userId: string; idea?: { id
     let sent = 0;
     if (asTakes) {
       try {
-        takeOf = await createMontage({ count: list.length, ideaId: idea?.id, kind: idea ? 'talking' : kind === 'broll' ? 'broll' : 'talking' });
+        takeOf = await createMontage({ count: list.length, ideaId: idea?.id, kind: idea ? (idea.kind ?? 'talking') : kind === 'broll' ? 'broll' : 'talking' });
       } catch (e) {
         setErrors([e instanceof Error ? e.message : 'No se ha podido crear el proyecto']);
         setProgress(null);

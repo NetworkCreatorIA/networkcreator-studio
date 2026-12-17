@@ -85,6 +85,31 @@ export async function autoGenerate(clipId: string): Promise<GenerateResult | { o
 type Supa = Awaited<ReturnType<typeof requireUser>>['supabase'];
 
 /** Fotogramas del clip en base64 (worker/index.mjs los guarda al analizarlo). Sin ellos, []. */
+type RefIdea = {
+  formato?: string; gancho?: string; estructura?: string[]; texto?: string; ritmo?: string;
+  cut_every_s?: number | null; duration_s?: number | null; posicion?: string | null;
+};
+
+/** Estructura del reel de referencia para el prompt de frases. */
+function refForPrompt(r: RefIdea | null): string {
+  if (!r) return '';
+  return [
+    'Este vídeo copia la ESTRUCTURA de un reel que le gusta al creador (síguela; el texto es suyo, nunca del otro):',
+    r.gancho ? `- Gancho: ${r.gancho}` : '',
+    r.estructura?.length ? `- Estructura: ${r.estructura.join(' → ')}` : '',
+    r.texto ? `- Texto en pantalla: ${r.texto}` : '',
+    r.ritmo ? `- Ritmo: ${r.ritmo}` : '',
+  ].filter(Boolean).join('\n');
+}
+
+/** Duración y cortes del reel de referencia (con límites sensatos). */
+function refRhythm(r: RefIdea): { target_s?: number; cut_every_s?: number } {
+  const out: { target_s?: number; cut_every_s?: number } = {};
+  if (r.duration_s && r.duration_s >= 5) out.target_s = Math.round(Math.min(45, Math.max(6, r.duration_s)));
+  if (r.cut_every_s && r.cut_every_s > 0) out.cut_every_s = Math.round(Math.min(6, Math.max(0.8, r.cut_every_s)) * 10) / 10;
+  return out;
+}
+
 async function clipFrames(userId: string, clipId: string): Promise<string[]> {
   const admin = createAdminClient();
   const out: string[] = [];
@@ -163,8 +188,10 @@ async function createVariants(supabase: Supa, userId: string, input: GenerateInp
     const formats = only(input.formats, TREND_FORMATS as readonly string[]);
     // Si el vídeo hablando salió de una idea, el título y los hashtags salen de su guion.
     const idea = (Array.isArray(clip.idea) ? clip.idea[0] : clip.idea) as
-      | { title: string; hook: string; content: { beats?: string[] } }
+      | { title: string; hook: string; content: { beats?: string[]; reference?: RefIdea } }
       | null;
+    // «Hazlo como este»: la estructura del reel que le gustó manda sobre el radar.
+    const ref = idea?.content?.reference ?? null;
     // Si no, lo que dice de verdad (transcripción): así los ganchos encajan con el vídeo.
     const said = isTranscript(clip.transcript) ? clip.transcript.words.map((w) => w.text).join(' ').slice(0, 1500) : '';
     const script = idea ? [idea.hook, ...(idea.content?.beats ?? [])].join('\n') : said || undefined;
@@ -191,7 +218,7 @@ async function createVariants(supabase: Supa, userId: string, input: GenerateInp
       durationS: clip.duration_s,
       clipDescription: input.description.trim().slice(0, 300) || idea?.title || clip.file_name || 'clip',
       formats: [...new Set([...radarFormats, ...(formats.length ? formats : TREND_FORMATS)])],
-      trends: [radar.text, patternsForPrompt(applicable)].filter(Boolean).join('\n\n') || undefined,
+      trends: [refForPrompt(ref), radar.text, patternsForPrompt(applicable)].filter(Boolean).join('\n\n') || undefined,
       count: VARIANTS_PER_CLIP, // un gancho distinto por vídeo (fondo y hablando)
       talking: kind === 'talking',
       transcript: said || undefined,
@@ -229,6 +256,7 @@ async function createVariants(supabase: Supa, userId: string, input: GenerateInp
         ...(set.motion ? { motion: set.motion } : {}),
       };
       const rhythm = {
+        ...(ref && kind === 'broll' ? refRhythm(ref) : {}), // ritmo del reel de referencia (el patrón del radar, si lo hay, manda)
         ...(set.target_s ? { target_s: set.target_s } : {}),
         ...(set.cut_every_s ? { cut_every_s: set.cut_every_s } : {}),
         ...(set.transition ? { transition: set.transition } : {}),
