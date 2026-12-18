@@ -197,8 +197,9 @@ export const hasRealSource = (env = process.env) => Boolean(env.PEXELS_API_KEY |
  * a `dir` (donde está board.html). Una escena que falla se queda sin entrada (será un titular).
  * library: supabaseLibrary(...) o null (sin biblioteca); userId y plan para el tope del mes.
  */
-export async function resolveReal(wanted, { dir, userId = null, plan = 'none', library = null, env = process.env, fetchImpl = fetch, log = console.log } = {}) {
+export async function resolveReal(wanted, { dir, userId = null, plan = 'none', library = null, env = process.env, fetchImpl = fetch, log = console.log, report = {} } = {}) {
   const out = {};
+  report.motivo = hasRealSource(env) ? null : 'sin_claves';
   if (!wanted?.length) return out;
   if (!library && !hasRealSource(env)) return out;
   await mkdir(dir, { recursive: true });
@@ -292,8 +293,10 @@ export async function resolveReal(wanted, { dir, userId = null, plan = 'none', l
           continue;
         }
       }
+      if (!report.motivo) report.motivo = hasRealSource(env) && left.pexels + left.ia === 0 ? 'tope' : 'no_encontradas';
       log(`[escena] g${sc.gi} «${sc.buscar}»: sin imagen (titular)${left.pexels + left.ia === 0 ? ' · tope del mes' : ''}`);
     } catch (e) {
+      report.motivo ??= 'no_encontradas';
       log(`[escena] g${sc.gi} «${sc.buscar}» sin imagen: ${e?.message ?? e}`);
     }
   }

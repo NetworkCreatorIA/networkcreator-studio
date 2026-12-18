@@ -16,7 +16,7 @@ const PALETTE_NAME: Record<string, string> = { neon: 'neón', crema: 'crema', bl
 
 type Row = {
   id: string; topic: string; status: string; speeches: { titulo: string; lineas: string[] }[]; script: string[] | null;
-  voice: string | null; variant: Partial<AnimVariant> & { qc?: { ok?: boolean } }; output_path: string | null; error: string | null; duration_s: number | null;
+  voice: string | null; variant: Partial<AnimVariant> & { qc?: { ok?: boolean }; reales?: { pedidas: number; puestas: number; motivo: string | null } | null }; output_path: string | null; error: string | null; duration_s: number | null;
   scheduled_for: string | null;
   progress: number | null;
   stage: string | null;
@@ -24,6 +24,21 @@ type Row = {
 
 /** Se puede pedir cambios mientras no esté programado ni haciéndose. */
 const canChat = (r: { status: string; scheduled_for?: string | null }) => ['ready', 'approved', 'failed'].includes(r.status) && !r.scheduled_for;
+
+const REAL_WHY: Record<string, string> = {
+  sin_claves: 'Las imágenes reales todavía no están activadas en el servidor; en su lugar va el tablero dibujado.',
+  tope: 'Has llegado al tope de imágenes nuevas de este mes; las que faltan van con el tablero dibujado.',
+  no_encontradas: 'Para algunas escenas no hemos encontrado un vídeo que encaje; van con el tablero dibujado.',
+};
+
+function RealNote({ r }: { r: Row['variant']['reales'] }) {
+  if (!r || r.puestas >= r.pedidas) return null;
+  return (
+    <p className="muted" style={{ margin: 0, fontSize: 13, textAlign: 'center', color: '#f5c46b' }}>
+      Imágenes reales: {r.puestas} de {r.pedidas}. {REAL_WHY[r.motivo ?? ''] ?? REAL_WHY.no_encontradas}
+    </p>
+  );
+}
 
 function describe(v: Row['variant'], voice: string | null) {
   const own = voice?.startsWith(OWN_PREFIX);
@@ -106,6 +121,7 @@ export default async function AnimacionPage({ params }: { params: Promise<{ id: 
             <span className="eyebrow">Primera versión</span>
             {video(root, true)}
             <p className="muted" style={{ margin: 0, fontSize: 13, textAlign: 'center' }}>{describe(root.variant ?? {}, root.voice)}</p>
+            <RealNote r={root.variant?.reales} />
             {['ready', 'approved', 'scheduled', 'published', 'failed'].includes(root.status) && !root.parent_id && (
               <VersionActions id={root.id} canTen={root.status !== 'failed' && children.length === 0} />
             )}

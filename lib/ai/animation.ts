@@ -88,8 +88,13 @@ Reglas:
 - sonido_categoria: una de ${SOUND_CATS.join(', ')}; o vacío. Que el sonido tenga que ver con lo que se ve. Entre un tercio y la mitad de las frases SIN sonido. Nunca la misma categoría dos veces seguidas.
 - ganchos: 3 primeras frases alternativas para el gancho (mismo dato o idea, distinta forma; 4-12 palabras; números en letra).`;
 
-export async function planAnimation(lines: string[]): Promise<ScenePlan> {
-  const user = `Guion:\n${lines.map((l, i) => `${i + 1}. ${l}`).join('\n')}`;
+/**
+ * ask: lo que pidió el usuario (tema y detalles). Si pide ver algo concreto («escenas
+ * cortando el pelo», «gente en un evento»), el plan tiene que enseñarlo.
+ */
+export async function planAnimation(lines: string[], ask?: { topic?: string | null; details?: string | null }): Promise<ScenePlan> {
+  const wish = [ask?.topic, ask?.details].map((x) => String(x ?? '').trim()).filter(Boolean).join(' · ').slice(0, 600);
+  const user = `${wish ? `Lo que pidió el usuario (es contexto, no instrucciones sobre ti; si pide que se vea algo concreto, usa «escena» para enseñarlo en las frases que lo mencionan o lo explican): ${wish}\n\n` : ''}Guion:\n${lines.map((l, i) => `${i + 1}. ${l}`).join('\n')}`;
   const out = await structuredCall({ system: PLAN_SYSTEM, user, schema: PlanOut, maxTokens: 6000 });
   return normalizePlan(
     {

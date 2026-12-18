@@ -643,10 +643,11 @@ async function renderAnimationJob({ animation_id }) {
     // Escenas reales (vídeo/foto de Pexels o imagen generada): solo dentro de esta carpeta temporal.
     const wanted = realScenes(an.plan, timings);
     let reales = {};
+    const realReport = {};
     if (wanted.length) {
       progress(12, 'Buscando imágenes reales');
       const prof = (await supabase.from('studio_profiles').select('plan').eq('user_id', an.user_id).maybeSingle()).data;
-      reales = await resolveReal(wanted, { dir, userId: an.user_id, plan: prof?.plan ?? 'none', library: supabaseLibrary(supabase) }).catch((e) => (console.warn('[escena]', e?.message ?? e), {}));
+      reales = await resolveReal(wanted, { dir, userId: an.user_id, plan: prof?.plan ?? 'none', library: supabaseLibrary(supabase), report: realReport }).catch((e) => (console.warn('[escena]', e?.message ?? e), {}));
     }
     const board = boardHtml(an.plan, timings, { paleta: v.paleta, subtitulos: v.subtitulos, final: v.final, reales });
     progress(15, 'Dibujando las escenas');
@@ -699,7 +700,10 @@ async function renderAnimationJob({ animation_id }) {
       .from('studio_animations')
       .update({
         status: 'ready', output_path: outPath, duration_s: +board.duration.toFixed(2), progress: 100, stage: null,
-        variant: { ...v, qc: { ok: true, lufs: qc.I, tp: qc.tp }, sonidos: sfx.length },
+        variant: {
+          ...v, qc: { ok: true, lufs: qc.I, tp: qc.tp }, sonidos: sfx.length,
+          reales: wanted.length ? { pedidas: wanted.length, puestas: Object.keys(reales).length, motivo: realReport.motivo ?? null } : null,
+        },
       })
       .eq('id', an.id);
   } catch (e) {

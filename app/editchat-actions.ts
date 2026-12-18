@@ -134,7 +134,7 @@ async function editAnimationByChat(
   const admin = createAdminClient();
   const { data: an } = await admin
     .from('studio_animations')
-    .select('id, parent_id, status, scheduled_for, script, voice, speed, variant, plan')
+    .select('id, parent_id, status, scheduled_for, script, voice, speed, variant, plan, topic, details')
     .eq('id', id)
     .eq('user_id', userId)
     .maybeSingle();
@@ -159,7 +159,7 @@ async function editAnimationByChat(
     if (prepared.words > MAX_WORDS + 40) return { ok: true, reply: `Así serían ${prepared.words} palabras, demasiado largo. Dime qué quito.`, changes: [], count: 0 };
     if (prepared.lines.join('\n') === state.script.join('\n')) return { ok: true, reply: NOTHING, changes: [], count: 0 };
     next.script = prepared.lines;
-    plan = await planAnimation(prepared.lines);
+    plan = await planAnimation(prepared.lines, { topic: an.topic, details: an.details });
   }
   const { data: upd } = await admin.from('studio_animations')
     .update({

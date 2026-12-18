@@ -114,7 +114,7 @@ async function enqueue(userId: string, ids: string[]) {
 export async function approveScript(input: { id: string; text: string; voice: string }): Promise<Result> {
   try {
     const { supabase, userId } = await requireUser();
-    const { data: an } = await supabase.from('studio_animations').select('id, status').eq('id', input.id).maybeSingle();
+    const { data: an } = await supabase.from('studio_animations').select('id, status, topic, details').eq('id', input.id).maybeSingle();
     if (!an || an.status !== 'guiones') return { ok: false, error: 'Este vídeo ya está en marcha.' };
     if (!(await checkVoice(supabase, input.voice))) return { ok: false, error: 'Elige una voz.' };
     const prepared = prepareScript(input.text);
@@ -123,7 +123,7 @@ export async function approveScript(input: { id: string; text: string; voice: st
     if ((await since24h(supabase, 'videos')) >= VIDEOS_PER_DAY) return { ok: false, error: 'Por hoy ya has hecho muchos vídeos animados.' };
     const { data: prof } = await supabase.from('studio_profiles').select('topics').eq('user_id', userId).maybeSingle();
     const [plan, post] = await Promise.all([
-      planAnimation(prepared.lines),
+      planAnimation(prepared.lines, { topic: an.topic, details: an.details }),
       writeCaption(prepared.lines, prof?.topics ?? []).catch(() => null), // si falla, se escribe al programar
     ]);
     const { error } = await createAdminClient()
@@ -195,7 +195,7 @@ export async function anotherVersion(id: string): Promise<Result<{ id: string }>
     if (!an || an.parent_id || !an.script?.length) return { ok: false, error: 'No se encuentra el vídeo.' };
     if ((await since24h(supabase, 'videos')) >= VIDEOS_PER_DAY) return { ok: false, error: 'Por hoy ya has hecho muchos vídeos animados.' };
     const { count } = await supabase.from('studio_animations').select('id', { count: 'exact', head: true }).is('parent_id', null).eq('topic', an.topic);
-    const plan = await planAnimation(an.script);
+    const plan = await planAnimation(an.script, { topic: an.topic, details: an.details });
     const pick = animVariants(10, { voice: an.voice })[(count ?? 1) % 10];
     const variant: AnimVariant = { ...pick, gancho: 0, voz: an.voice };
     const { data, error } = await createAdminClient()
