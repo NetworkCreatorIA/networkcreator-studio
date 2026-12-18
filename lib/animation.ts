@@ -146,7 +146,7 @@ export const PIECES = {
   avion: 'compartir, enviar (el CTA): avión de papel y pill. detalle: { texto }',
   lista: 'pasos o varias cosas: pills que entran una a una. detalle: { items: [≤ 4 textos cortos], color }',
   versus: 'dos opciones frente a frente: dos tarjetas con VS. detalle: { izq, der }',
-  escena: 'algo que se HACE o se VE (un oficio, una técnica de deporte, un paso de un tutorial, un evento, un lugar): escena de dibujos animados con los personajes haciendo exactamente lo que dice la frase, a pantalla completa con los subtítulos encima. detalle: { buscar (en INGLÉS, 2-5 palabras clave: "barber fade clippers side"), prompt (en INGLÉS, la FOTO FIJA exacta de ese paso, 2-4 frases: posición de cada personaje y de cada brazo/mano/pierna, qué toca qué, la herramienta y en qué zona, el ESTADO visible en ese momento (pelo: qué zona rapada al cero, dónde está la línea, qué queda largo) y el ángulo de cámara que mejor lo enseña), continua (true si es el MISMO plano que la escena anterior y solo cambia el estado: pasos seguidos de una técnica, como línea → difuminado → resultado; si no, false), etiqueta (opcional, ≤ 3 palabras) }',
+  escena: 'algo que se HACE o se VE (un oficio, una técnica de deporte, un paso de un tutorial, un evento, un lugar): escena de dibujos animados con los personajes haciendo exactamente lo que dice la frase, a pantalla completa con los subtítulos encima. detalle: { buscar (en INGLÉS, 2-5 palabras clave: "barber fade clippers side"), prompt (en INGLÉS, la FOTO FIJA exacta de ese paso, 2-4 frases: posición de cada personaje y de cada brazo/mano/pierna, qué toca qué, la herramienta y en qué zona, el ESTADO visible en ese momento (pelo: qué zona rapada al cero, dónde está la línea, qué queda largo) y el ángulo de cámara que mejor lo enseña), continua (true si es el MISMO plano que la escena anterior y solo cambia el estado: pasos seguidos de una técnica, como línea → difuminado → resultado; si no, false), marcas (0-2 flechas con rótulo que señalan el detalle fino del paso que la imagen no deja claro solo: [{ texto: en español, MAYÚSCULAS, ≤ 3 palabras, p. ej. "MANO AL BÍCEPS", "LÍNEA AQUÍ"; objetivo: en INGLÉS, qué parte exacta de la imagen señala, p. ej. "the right hand of the attacker on his left biceps" }]), etiqueta (opcional, ≤ 3 palabras) }',
   sigue: 'la misma pieza de la frase anterior continúa (se transforma). Usa accion: "parar" | "resaltar" | "subir"',
 } as const;
 export type Piece = keyof typeof PIECES;
@@ -178,7 +178,12 @@ export const MAX_REAL_SCENES = 10;
 function realDetail(d: unknown): Record<string, unknown> {
   const o = d && typeof d === 'object' ? (d as Record<string, unknown>) : {};
   const plain = (x: unknown, n: number) => String(x ?? '').replace(/[^\p{L}\p{N} ,.'-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
-  return { ...o, buscar: plain(o.buscar, 60), prompt: plain(o.prompt || o.buscar, 450), etiqueta: o.etiqueta ? plain(o.etiqueta, 30) : undefined, continua: o.continua === true };
+  const marcas = (Array.isArray(o.marcas) ? o.marcas : [])
+    .map((m) => (m && typeof m === 'object' ? (m as Record<string, unknown>) : {}))
+    .map((m) => ({ texto: plain(m.texto, 24), objetivo: plain(m.objetivo, 160) }))
+    .filter((m) => m.texto && m.objetivo)
+    .slice(0, 2);
+  return { ...o, buscar: plain(o.buscar, 60), prompt: plain(o.prompt || o.buscar, 450), etiqueta: o.etiqueta ? plain(o.etiqueta, 30) : undefined, continua: o.continua === true, marcas };
 }
 
 /**

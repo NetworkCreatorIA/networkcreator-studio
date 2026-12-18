@@ -85,3 +85,15 @@ test('escena sin búsqueda → titular; como mucho 10 reales', () => {
   assert.equal(plan.escenas.filter((s) => s.pieza === 'escena').length, 10);
   assert.equal(plan.escenas[1].detalle.buscar, 'boxing b gym b');
 });
+
+test('escena con marcas: círculo, flecha y rótulo en su sitio; sin zoom fuerte', () => {
+  const lines = ['Agarra tu propio bíceps con esa mano'];
+  const plan = normalizePlan({ escenas: [{ frase: 1, clave: 'bíceps', pieza: 'escena', detalle: { buscar: 'rear naked choke', prompt: 'x', marcas: [{ texto: 'Mano al bíceps', objetivo: 'the right hand on the left biceps' }] } }] }, lines);
+  assert.deepEqual(plan.escenas[0].detalle.marcas, [{ texto: 'Mano al bíceps', objetivo: 'the right hand on the left biceps' }]);
+  const timings = { duration: 3, lines: [{ s: 0, e: 2.5, text: lines[0], words: lines[0].split(' ').map((w, i) => ({ w, s: i * 0.4, e: i * 0.4 + 0.35 })) }] };
+  const b = boardHtml(plan, timings, { reales: { 0: { kind: 'img', src: 'real/g0/foto.jpg', marcas: [{ texto: 'Mano al bíceps', x: 0.5, y: 0.7 }, { texto: 'malo', x: 'nope', y: 1 }] } } });
+  assert.match(b.html, /MANO AL BÍCEPS/);
+  assert.match(b.html, /<circle id="g0realk0c" cx="540" cy="1344"/); // 0.5 × 1080, 0.7 × 1920
+  assert.doesNotMatch(b.html, /g0realk1/); // la marca sin coordenadas válidas no sale
+  assert.match(b.html, /"sc":1\.03/);
+});

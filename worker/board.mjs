@@ -326,6 +326,7 @@ export function realScenes(plan, timings) {
       buscar: String(g.scenes[0].detalle.buscar),
       prompt: String(g.scenes[0].detalle.prompt || g.scenes[0].detalle.buscar),
       continua: g.scenes[0].detalle.continua === true,
+      marcas: Array.isArray(g.scenes[0].detalle.marcas) ? g.scenes[0].detalle.marcas.slice(0, 2) : [],
       line: g.scenes.map((sc) => timings.lines[sc.frase - 1]?.text ?? '').join(' ').trim(),
       dur: r3(Math.max(0.5, g.end - Math.max(0, g.t0)) + 0.2),
     }));
@@ -388,11 +389,41 @@ export function boardHtml(plan, timings, { paleta = 'neon', subtitulos = 'karaok
       const media = real.kind === 'video'
         ? `<img class="rimg" id="${rid}m" alt="">`
         : `<img class="rimg" id="${rid}m" alt="" src="${esc(real.src)}">`;
-      realHtml += `<div class="real" id="${rid}">${media}<div class="rfade"></div></div>`;
+      // Marcas: flecha + rótulo que señalan el detalle fino (x, y de 0 a 1 sobre la imagen, que
+      // ocupa la pantalla entera). Entran una tras otra cuando ya se ve la escena.
+      const marcas = (Array.isArray(real.marcas) ? real.marcas : [])
+        .filter((m) => m && m.texto && Number.isFinite(Number(m.x)) && Number.isFinite(Number(m.y))).slice(0, 2);
+      let marks = '';
+      marcas.forEach((m, k) => {
+        const X = Math.round(clamp(Number(m.x), 0.06, 0.94) * W);
+        const Y = Math.round(clamp(Number(m.y), 0.12, 0.88) * H);
+        const above = Y > H * 0.55;
+        const LY = Math.round(clamp(above ? Y - 330 : Y + 330, 420, 1380)); // por encima de la etiqueta (1500)
+        const LX = Math.round(clamp(X, 250, W - 250));
+        const fromY = above ? LY + 44 : LY - 44;
+        const dx = X - LX;
+        const dy = Y - fromY;
+        const len = Math.hypot(dx, dy) || 1;
+        const toX = Math.round(X - (dx / len) * 62);
+        const toY = Math.round(Y - (dy / len) * 62);
+        const ang = Math.atan2(toY - fromY, toX - LX);
+        const head = (a) => `${Math.round(toX - 34 * Math.cos(ang + a))} ${Math.round(toY - 34 * Math.sin(ang + a))}`;
+        const id = `${rid}k${k}`;
+        marks += `<svg class="abs" width="${W}" height="${H}" style="left:0;top:0">`
+          + `<circle id="${id}c" cx="${X}" cy="${Y}" r="52" pathLength="1" class="ln" stroke="${P.key}" transform="rotate(-90 ${X} ${Y})"/>`
+          + `<path id="${id}l" d="M${LX} ${fromY} L${toX} ${toY} M${head(0.5)} L${toX} ${toY} L${head(-0.5)}" pathLength="1" class="ln" stroke="${P.key}"/></svg>`
+          + `<div class="pill" id="${id}p" style="left:${LX - 230}px;top:${LY - 44}px;width:460px;border-color:${P.key};color:${P.key};background:${P.bg}d9">${up(m.texto, 22)}</div>`;
+        const t = Math.max(0, t0) + 0.6 + k * 0.8;
+        api.draw(`${id}c`, t, 0.45);
+        api.draw(`${id}l`, t + 0.25, 0.4);
+        api.pop(`${id}p`, t + 0.45);
+      });
+      realHtml += `<div class="real" id="${rid}">${media}<div class="rfade"></div>${marks}</div>`;
       tw(rid, Math.max(0, t0), gi === 0 ? 0 : 0.35, { o: 0 }, { o: 1 }, 'out');
       if (next) tw(rid, end - 0.3, 0.3, {}, { o: 0 }, 'in');
       if (real.kind === 'video') REAL.push({ id: `${rid}m`, t0: r3(Math.max(0, t0)), t1: r3(end + 0.1), n: real.frames, base: real.base });
-      else tw(`${rid}m`, Math.max(0, t0), Math.max(0.5, end - Math.max(0, t0)), { sc: 1 }, { sc: 1.12 }, 'lin');
+      // Zoom lento; casi nada si lleva marcas, para que las flechas sigan apuntando al sitio.
+      else tw(`${rid}m`, Math.max(0, t0), Math.max(0.5, end - Math.max(0, t0)), { sc: 1 }, { sc: marcas.length ? 1.03 : 1.12 }, 'lin');
       const et = first.detalle?.etiqueta;
       inner = et ? `<div class="pill" id="${p}et" style="left:190px;top:1500px;width:700px;border-color:${P.key};color:${P.key};background:${P.bg}cc">${up(et, 24)}</div>` : '';
       if (et) api.pop(`${p}et`, tk);

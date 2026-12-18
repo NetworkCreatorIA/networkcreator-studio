@@ -13,7 +13,7 @@ test('checkFrame: sin clave de Claude pasa por la app con su token', async () =>
   };
   const env = { ANTHROPIC_API_KEY: '[SENSITIVE]', STUDIO_WORKER_TOKEN: 't'.repeat(32), STUDIO_APP_URL: 'https://app.example/' };
   const v = await checkFrame({ jpeg, line: 'Marca una línea', sc, env, fetchImpl });
-  assert.deepEqual(v, { ok: false, fallos: 'no se ve la línea', correccion: 'show the line' });
+  assert.deepEqual(v, { ok: false, fallos: 'no se ve la línea', correccion: 'show the line', marcas: [] });
   assert.equal(seen.url, 'https://app.example/api/frame-check');
   assert.equal(seen.init.headers.Authorization, `Bearer ${'t'.repeat(32)}`);
   const body = JSON.parse(seen.init.body);
@@ -59,4 +59,11 @@ test('makeKeyframe: edita la imagen anterior; si no acierta, prueba desde cero; 
   assert.equal(calls.at(-1).input.input_image, undefined); // desde cero
   assert.match(calls.at(-1).model, /seedream-4/);
   assert.match(calls.at(-1).input.prompt, /Client: young man/);
+});
+
+test('toVerdict: marcas solo si ok, entre 0 y 1, como mucho 2', async () => {
+  const { toVerdict } = await import('../lib/frameCheck.ts');
+  const v = toVerdict({ ok: true, fallos: '', correccion: '', marcas: [{ texto: 'LÍNEA AQUÍ', x: 1.4, y: -2 }, { texto: 'B', x: 0.2, y: 0.3 }, { texto: 'C', x: 0.1, y: 0.1 }, { texto: 'D', x: 'a', y: 1 }] });
+  assert.deepEqual(v.marcas, [{ texto: 'LÍNEA AQUÍ', x: 1, y: 0 }, { texto: 'B', x: 0.2, y: 0.3 }]);
+  assert.deepEqual(toVerdict({ ok: false, marcas: [{ texto: 'X', x: 0.5, y: 0.5 }] }).marcas, []);
 });

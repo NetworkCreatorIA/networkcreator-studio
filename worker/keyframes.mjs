@@ -68,7 +68,7 @@ export function freshPrompt(sc, style, cast, fix = '') {
  * con STUDIO_WORKER_TOKEN). Sin ninguna de las dos, lanza: la escena queda «sin revisar».
  */
 export async function checkFrame({ jpeg, line, sc, env = process.env, fetchImpl = fetch, client, model = env.STUDIO_MODEL || MODEL }) {
-  const text = checkText(line, sc.tema ?? '', sc.prompt || sc.buscar || '');
+  const text = checkText(line, sc.tema ?? '', sc.prompt || sc.buscar || '', sc.marcas ?? []);
   if (!client && !env.ANTHROPIC_API_KEY?.startsWith('sk-')) {
     if (!(env.STUDIO_WORKER_TOKEN && env.STUDIO_APP_URL)) throw new Error('sin revisor (falta la clave de Claude)');
     const res = await fetchImpl(`${env.STUDIO_APP_URL.replace(/\/$/, '')}/api/frame-check`, {
@@ -94,7 +94,7 @@ export async function checkFrame({ jpeg, line, sc, env = process.env, fetchImpl 
       ],
     }],
   });
-  if (res.stop_reason === 'refusal') return { ok: true, fallos: '', correccion: '' }; // no bloquea el vídeo
+  if (res.stop_reason === 'refusal') return { ok: true, fallos: '', correccion: '', marcas: [] }; // no bloquea el vídeo
   return toVerdict(JSON.parse(res.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('')));
 }
 
@@ -131,7 +131,7 @@ export async function makeKeyframe({ sc, refUrl, baseUrl = refUrl, edit = false,
       log(`[escena] g${sc.gi}: no se ha podido revisar la imagen (${e?.message ?? e}); se usa sin revisar`);
       return { url, file, ok: false, unchecked: true, tries: t, fallos: '' };
     }
-    best = { url, file, ok: verdict.ok, tries: t, fallos: verdict.fallos };
+    best = { url, file, ok: verdict.ok, tries: t, fallos: verdict.fallos, marcas: verdict.marcas ?? [] };
     if (verdict.ok) return best;
     log(`[escena] g${sc.gi} intento ${t}${fresh ? ' (desde cero)' : edit ? ' (editando el paso anterior)' : ''}: ${verdict.fallos}`);
     fix = verdict.correccion || verdict.fallos;

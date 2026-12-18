@@ -11,7 +11,7 @@ import { CHECK_SYSTEM, toVerdict } from '@/lib/frameCheck';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
-const Verdict = z.object({ ok: z.boolean(), fallos: z.string(), correccion: z.string() });
+const Verdict = z.object({ ok: z.boolean(), fallos: z.string(), correccion: z.string(), marcas: z.array(z.object({ texto: z.string(), x: z.number(), y: z.number() })) });
 
 function authorized(req: Request) {
   const want = process.env.STUDIO_WORKER_TOKEN ?? '';
@@ -40,7 +40,7 @@ export async function POST(req: Request) {
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     // Si el modelo no quiere revisarla, no bloquea el vídeo (igual que en el worker).
-    if (/no ha querido/.test(msg)) return NextResponse.json({ ok: true, fallos: '', correccion: '' });
+    if (/no ha querido/.test(msg)) return NextResponse.json({ ok: true, fallos: '', correccion: '', marcas: [] });
     console.error('[frame-check]', msg);
     return NextResponse.json({ error: 'No se ha podido revisar' }, { status: 502 });
   }

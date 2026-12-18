@@ -234,7 +234,7 @@ export function rankLibrary(rows, want, exclude = new Set()) {
 export function supabaseLibrary(supabase) {
   return {
     async find(tags) {
-      const { data, error } = await supabase.from('studio_scene_assets').select('id, tags, kind, source, source_id, storage_path, duration_s, uses').overlaps('tags', tags).limit(50);
+      const { data, error } = await supabase.from('studio_scene_assets').select('id, tags, kind, source, source_id, storage_path, duration_s, uses, marcas').overlaps('tags', tags).limit(50);
       if (error) throw error;
       return data ?? [];
     },
@@ -479,7 +479,7 @@ async function resolveAnimated(wanted, { dir, userId, plan, library, env, fetchI
         const f = await library.fetch(j.lib, path.join(dir, `lib-g${sc.gi}.mp4`));
         const frames = await videoFrames(f, abs, sc.dur, Number(j.lib.duration_s) || 5).finally(() => rm(f, { force: true }));
         if (frames > 0) {
-          out[sc.gi] = { kind: 'video', base: `${rel}/`, frames };
+          out[sc.gi] = { kind: 'video', base: `${rel}/`, frames, marcas: Array.isArray(j.lib.marcas) ? j.lib.marcas : [] };
           log(`[escena] g${sc.gi} «${sc.buscar}»: animación de la biblioteca`);
           continue;
         }
@@ -487,8 +487,8 @@ async function resolveAnimated(wanted, { dir, userId, plan, library, env, fetchI
       if (j.clip) {
         const frames = await videoFrames(j.clip, abs, sc.dur, j.clipS);
         if (frames > 0) {
-          out[sc.gi] = { kind: 'video', base: `${rel}/`, frames };
-          if (library) await library.save({ tags: j.key?.ok ? j.tags : j.tags.map((t) => (t === 'kf2' ? 'kf0' : t)), query: sc.buscar, kind: 'video', source: 'ia_video', source_id: null, duration_s: j.clipS, created_by: userId }, j.clip)
+          out[sc.gi] = { kind: 'video', base: `${rel}/`, frames, marcas: j.key?.marcas ?? [] };
+          if (library) await library.save({ tags: j.key?.ok ? j.tags : j.tags.map((t) => (t === 'kf2' ? 'kf0' : t)), query: sc.buscar, kind: 'video', source: 'ia_video', source_id: null, duration_s: j.clipS, created_by: userId, marcas: j.key?.marcas?.length ? j.key.marcas : null }, j.clip)
             .catch((e) => log(`[escena] no se ha guardado en la biblioteca: ${e?.message ?? e}`));
           await rm(j.clip, { force: true });
           log(`[escena] g${sc.gi} «${sc.buscar}»: animación nueva`);
@@ -504,7 +504,7 @@ async function resolveAnimated(wanted, { dir, userId, plan, library, env, fetchI
       if (j.key?.file) {
         await mkdir(abs, { recursive: true });
         await fitImage(j.key.file, path.join(abs, 'foto.jpg'));
-        out[sc.gi] = { kind: 'img', src: `${rel}/foto.jpg` };
+        out[sc.gi] = { kind: 'img', src: `${rel}/foto.jpg`, marcas: j.key.marcas ?? [] };
         log(`[escena] g${sc.gi} «${sc.buscar}»: imagen clave fija`);
         continue;
       }
