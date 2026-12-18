@@ -171,3 +171,22 @@ test('escenas animadas: se generan una vez y las otras versiones las reutilizan;
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('si Replicate dice 429 (demasiado rápido), espera y reintenta', async () => {
+  const { aiVideo } = await import('./stock.mjs');
+  let n = 0;
+  const dir = await mkdtemp(path.join(tmpdir(), 'r429-'));
+  try {
+    const fetchImpl = async (url) => {
+      if (String(url).includes('/predictions')) {
+        n++;
+        return n < 3 ? { ok: false, status: 429, headers: { get: () => '0.01' } } : { ok: true, status: 201, json: async () => ({ status: 'succeeded', output: 'https://x/v.mp4' }) };
+      }
+      return { ok: true, status: 200, arrayBuffer: async () => new ArrayBuffer(4) };
+    };
+    await aiVideo({ prompt: 'x', durS: 3, file: path.join(dir, 'v.mp4'), env: { REPLICATE_API_TOKEN: 't' }, fetchImpl });
+    assert.equal(n, 3);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

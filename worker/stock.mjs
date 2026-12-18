@@ -74,10 +74,28 @@ export function pickVideo(videos, durS, used = new Set()) {
   return cands.find((v) => v.duration >= durS + 0.5) ?? cands.sort((a, b) => b.duration - a.duration)[0] ?? null;
 }
 
-async function getJson(fetchImpl, url, init = {}) {
-  const r = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(API_T) });
-  if (!r.ok) throw new Error(`${new URL(url).host} ${r.status}`);
-  return r.json();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** GET/POST JSON. Si el servicio dice «demasiado rápido» (429), espera y reintenta (hasta 6 veces). */
+async function getJson(fetchImpl, url, init = {}, { retryWait = 5000 } = {}) {
+  for (let k = 0; ; k++) {
+    const r = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(API_T) });
+    if (r.status === 429 && k < 6) {
+      const after = Number(r.headers?.get?.('retry-after'));
+      await sleep(Number.isFinite(after) && after > 0 ? Math.min(60_000, after * 1000) : retryWait * 2 ** Math.min(k, 3));
+      continue;
+    }
+    if (!r.ok) throw new Error(`${new URL(url).host} ${r.status}`);
+    return r.json();
+  }
+}
+
+/** Ejecuta fn sobre items con como mucho n a la vez. */
+async function limited(items, n, fn) {
+  const queue = [...items];
+  await Promise.all(Array.from({ length: Math.min(n, queue.length) }, async () => {
+    while (queue.length) await fn(queue.shift());
+  }));
 }
 
 async function download(fetchImpl, url, file, init = {}) {
@@ -404,7 +422,7 @@ async function resolveAnimated(wanted, { dir, userId, plan, library, env, fetchI
   }
   // Generar en paralelo lo que no está en la biblioteca (dentro del cupo).
   const canGen = Boolean(env.REPLICATE_API_TOKEN);
-  await Promise.all(jobs.filter((j) => !j.lib).map(async (j) => {
+  await limited(jobs.filter((j) => !j.lib), Number(env.STUDIO_VIDEO_CONCURRENCY) || 2, async (j) => {
     if (!canGen || left.video <= 0) return;
     left.video--;
     const prompt = animPrompt(j.sc, cast, style);
@@ -417,7 +435,7 @@ async function resolveAnimated(wanted, { dir, userId, plan, library, env, fetchI
       j.err = String(e?.message ?? e);
       log(`[escena] g${j.sc.gi} «${j.sc.buscar}»: no se ha podido animar: ${j.err}`);
     }
-  }));
+  });
   for (const j of jobs) {
     const { sc, rel, abs } = j;
     try {
