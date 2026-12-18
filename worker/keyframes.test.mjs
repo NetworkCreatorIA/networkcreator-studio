@@ -57,6 +57,6 @@ test('makeKeyframe: edita la imagen anterior; si no acierta, prueba desde cero; 
   assert.match(calls[0].input.prompt, /^Edit this image/);
   assert.match(calls[1].input.prompt, /show a sharp line/);
   assert.equal(calls.at(-1).input.input_image, undefined); // desde cero
-  assert.match(calls.at(-1).model, /flux-1\.1-pro/);
+  assert.match(calls.at(-1).model, /seedream-4/);
   assert.match(calls.at(-1).input.prompt, /Client: young man/);
 });

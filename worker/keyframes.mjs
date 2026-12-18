@@ -13,6 +13,8 @@ import { CHECK_SCHEMA, CHECK_SYSTEM, checkText, toVerdict } from '../lib/frameCh
 const MODEL = process.env.STUDIO_MODEL || 'claude-opus-5-5';
 const REF_MODEL = 'black-forest-labs/flux-1.1-pro';
 const KEY_MODEL = 'black-forest-labs/flux-kontext-pro';
+// Imágenes desde cero: Seedream sigue mucho mejor posturas complejas (p. ej. dos personas en una llave).
+const FRESH_MODEL = 'bytedance/seedream-4';
 export const MAX_TRIES = 3;
 
 /** Una predicción de Replicate hasta que acaba. Devuelve la URL de salida. */
@@ -39,7 +41,7 @@ export function keyPrompt(sc, style, fix = '') {
     'Using exactly the same characters, faces, hair, clothes, setting and art style as the reference image, create a new vertical 9:16 frame.',
     `Exact scene: ${sc.prompt || sc.buscar}.`,
     fix && `Correct this from the previous attempt: ${fix}.`,
-    'Anatomically correct and technically accurate, clear readable pose, no text, no logos.',
+    'All characters are adults. Anatomically correct and technically accurate, clear readable pose, no text, no logos.',
     style,
   ].filter(Boolean).join(' ');
 }
@@ -50,13 +52,13 @@ export function editPrompt(sc, style, fix = '') {
     'Edit this image. Keep exactly the same person, face, clothes, framing, camera angle, lighting and art style.',
     `Change only what this step changes, so the image shows: ${sc.prompt || sc.buscar}.`,
     fix && `Correct this from the previous attempt: ${fix}.`,
-    'Anatomically correct and technically accurate, no text, no logos.',
+    'All characters are adults. Anatomically correct and technically accurate, no text, no logos.',
   ].filter(Boolean).join(' ');
 }
 
 /** Prompt de la imagen hecha desde cero (respaldo si editar no acierta). */
 export function freshPrompt(sc, style, cast, fix = '') {
-  return [style, cast && `Characters: ${cast}`, `Exact scene: ${sc.prompt || sc.buscar}.`, fix && `Make sure: ${fix}.`, 'Anatomically correct and technically accurate, vertical 9:16, no text, no logos.']
+  return [style, cast && `Characters: ${cast}`, `Exact scene: ${sc.prompt || sc.buscar}.`, fix && `Make sure: ${fix}.`, 'All characters are adults. Anatomically correct and technically accurate, vertical 9:16, no text, no logos.']
     .filter(Boolean).join(' ').slice(0, 1800);
 }
 
@@ -119,7 +121,7 @@ export async function makeKeyframe({ sc, refUrl, baseUrl = refUrl, edit = false,
   for (let t = 1; t <= MAX_TRIES + FRESH_TRIES; t++) {
     const fresh = t > MAX_TRIES;
     const url = fresh
-      ? await replicate(REF_MODEL, { prompt: freshPrompt(sc, style, cast, fix), aspect_ratio: '9:16', output_format: 'jpg', safety_tolerance: 2 }, { env, getJson })
+      ? await replicate(FRESH_MODEL, { prompt: freshPrompt(sc, style, cast, fix), aspect_ratio: '9:16', size: '2K' }, { env, getJson })
       : await replicate(KEY_MODEL, { prompt: edit ? editPrompt(sc, style, fix) : keyPrompt(sc, style, fix), input_image: baseUrl, aspect_ratio: '9:16', output_format: 'jpg', safety_tolerance: 2 }, { env, getJson });
     const jpeg = await smallJpeg(url, file, download);
     let verdict;
