@@ -102,11 +102,12 @@ export async function makeKeyframe({ sc, refUrl, style, file, env, getJson, down
   for (let t = 1; t <= MAX_TRIES; t++) {
     const url = await replicate(KEY_MODEL, { prompt: keyPrompt(sc, style, fix), input_image: refUrl, aspect_ratio: '9:16', output_format: 'jpg', safety_tolerance: 2 }, { env, getJson });
     const jpeg = await smallJpeg(url, file, download);
-    let verdict = { ok: true, fallos: '', correccion: '' };
+    let verdict;
     try {
       verdict = await check({ jpeg, line: sc.line ?? '', sc });
     } catch (e) {
-      log(`[escena] g${sc.gi}: no se ha podido revisar la imagen (${e?.message ?? e}); se usa tal cual`);
+      log(`[escena] g${sc.gi}: no se ha podido revisar la imagen (${e?.message ?? e}); se usa sin revisar`);
+      return { url, file, ok: false, unchecked: true, tries: t, fallos: '' };
     }
     best = { url, file, ok: verdict.ok, tries: t, fallos: verdict.fallos };
     if (verdict.ok) return best;

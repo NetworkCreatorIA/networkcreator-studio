@@ -440,7 +440,7 @@ async function resolveAnimated(wanted, { dir, userId, plan, library, env, fetchI
     const sc = { ...j.sc, tema: topic };
     try {
       j.key = await makeKeyframe({ sc, refUrl, style: styleText, file: path.join(dir, `key-g${sc.gi}.jpg`), env, getJson: gj, download: dl, check: verify, log });
-      log(`[escena] g${sc.gi} «${sc.buscar}»: imagen clave ${j.key.ok ? 'revisada ✓' : '✗ sin acertar'} (${j.key.tries} intento${j.key.tries > 1 ? 's' : ''})`);
+      log(`[escena] g${sc.gi} «${sc.buscar}»: imagen clave ${j.key.unchecked ? 'SIN REVISAR' : j.key.ok ? 'revisada ✓' : '✗ sin acertar'} (${j.key.tries} intento${j.key.tries > 1 ? 's' : ''})`);
       const url = await animateKeyframe({ sc, imageUrl: j.key.url, style: styleText, durS: sc.dur, env, getJson: gj });
       const raw = await dl(url, path.join(dir, `anim-g${sc.gi}.raw`));
       j.clip = await libraryClip(raw, path.join(dir, `anim-g${sc.gi}.mp4`)).finally(() => rm(raw, { force: true }));
@@ -467,7 +467,7 @@ async function resolveAnimated(wanted, { dir, userId, plan, library, env, fetchI
         const frames = await videoFrames(j.clip, abs, sc.dur, j.clipS);
         if (frames > 0) {
           out[sc.gi] = { kind: 'video', base: `${rel}/`, frames };
-          if (library) await library.save({ tags: j.tags, query: sc.buscar, kind: 'video', source: 'ia_video', source_id: null, duration_s: j.clipS, created_by: userId }, j.clip)
+          if (library) await library.save({ tags: j.key?.ok ? j.tags : j.tags.map((t) => (t === 'kf2' ? 'kf0' : t)), query: sc.buscar, kind: 'video', source: 'ia_video', source_id: null, duration_s: j.clipS, created_by: userId }, j.clip)
             .catch((e) => log(`[escena] no se ha guardado en la biblioteca: ${e?.message ?? e}`));
           await rm(j.clip, { force: true });
           log(`[escena] g${sc.gi} «${sc.buscar}»: animación nueva`);
