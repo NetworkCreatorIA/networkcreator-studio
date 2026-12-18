@@ -436,12 +436,12 @@ async function resolveAnimated(wanted, { dir, userId, plan, library, env, fetchI
   }
   // Cuántas escenas se animan por vídeo (las demás quedan como imagen clave con zoom lento).
   let animLeft = Number(env.STUDIO_ANIM_PER_VIDEO) || 6;
-  await limited(toGen, Number(env.STUDIO_VIDEO_CONCURRENCY) || 2, async (j) => {
+  const makeOne = async (j, prevKey) => {
     if (!refUrl || left.video <= 0) return;
     left.video--;
     const sc = { ...j.sc, tema: topic };
     try {
-      j.key = await makeKeyframe({ sc, refUrl, style: styleText, file: path.join(dir, `key-g${sc.gi}.jpg`), env, getJson: gj, download: dl, check: verify, log });
+      j.key = await makeKeyframe({ sc, refUrl, baseUrl: prevKey?.url ?? refUrl, edit: Boolean(prevKey), cast, style: styleText, file: path.join(dir, `key-g${sc.gi}.jpg`), env, getJson: gj, download: dl, check: verify, log });
       log(`[escena] g${sc.gi} «${sc.buscar}»: imagen clave ${j.key.unchecked ? 'SIN REVISAR' : j.key.ok ? 'revisada ✓' : '✗ sin acertar'} (${j.key.tries} intento${j.key.tries > 1 ? 's' : ''})`);
       // Solo se anima lo que Claude ha dado por bueno (o si no hay revisor); lo demás, imagen fija.
       if ((!j.key.ok && !j.key.unchecked) || animLeft <= 0) return;
@@ -454,6 +454,22 @@ async function resolveAnimated(wanted, { dir, userId, plan, library, env, fetchI
       if (!j.key) left.video++;
       j.err = String(e?.message ?? e);
       log(`[escena] g${sc.gi} «${sc.buscar}»: no se ha podido animar: ${j.err}`);
+    }
+  };
+  // Cadenas: una escena «continua» (mismo plano que la anterior, solo cambia el estado) se hace
+  // después de la anterior y EDITANDO su imagen, así la cabeza/postura es la misma y solo
+  // cambia lo que cambia ese paso. Las cadenas van en paralelo entre sí.
+  const chains = [];
+  for (const j of toGen) {
+    const last = chains.at(-1)?.at(-1);
+    if (j.sc.continua && last && jobs.indexOf(last) === jobs.indexOf(j) - 1) chains.at(-1).push(j);
+    else chains.push([j]);
+  }
+  await limited(chains, Number(env.STUDIO_VIDEO_CONCURRENCY) || 2, async (chain) => {
+    let prevKey = null;
+    for (const j of chain) {
+      await makeOne(j, prevKey);
+      prevKey = j.key?.ok ? j.key : null;
     }
   });
   for (const j of jobs) {
@@ -478,6 +494,11 @@ async function resolveAnimated(wanted, { dir, userId, plan, library, env, fetchI
           log(`[escena] g${sc.gi} «${sc.buscar}»: animación nueva`);
           continue;
         }
+      }
+      // Una imagen que Claude ha dado por MAL no sale nunca: mejor el rótulo que un paso mal hecho.
+      if (j.key && !j.key.ok && !j.key.unchecked) {
+        log(`[escena] g${sc.gi} «${sc.buscar}»: ninguna imagen ha salido bien; se queda el rótulo`);
+        continue;
       }
       // Respaldo 1: la imagen clave ya revisada, fija con zoom lento.
       if (j.key?.file) {

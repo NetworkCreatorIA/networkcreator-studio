@@ -44,6 +44,22 @@ export function keyPrompt(sc, style, fix = '') {
   ].filter(Boolean).join(' ');
 }
 
+/** Prompt para EDITAR la imagen del paso anterior (mismo plano, solo cambia el estado). */
+export function editPrompt(sc, style, fix = '') {
+  return [
+    'Edit this image. Keep exactly the same person, face, clothes, framing, camera angle, lighting and art style.',
+    `Change only what this step changes, so the image shows: ${sc.prompt || sc.buscar}.`,
+    fix && `Correct this from the previous attempt: ${fix}.`,
+    'Anatomically correct and technically accurate, no text, no logos.',
+  ].filter(Boolean).join(' ');
+}
+
+/** Prompt de la imagen hecha desde cero (respaldo si editar no acierta). */
+export function freshPrompt(sc, style, cast, fix = '') {
+  return [style, cast && `Characters: ${cast}`, `Exact scene: ${sc.prompt || sc.buscar}.`, fix && `Make sure: ${fix}.`, 'Anatomically correct and technically accurate, vertical 9:16, no text, no logos.']
+    .filter(Boolean).join(' ').slice(0, 1800);
+}
+
 /**
  * Claude mira la imagen y dice si el paso está bien hecho. Con ANTHROPIC_API_KEY llama
  * directo; si la clave solo está en Vercel, pasa por la app (/api/frame-check, protegida
@@ -89,14 +105,22 @@ async function smallJpeg(url, file, download) {
 }
 
 /**
- * Imagen clave revisada de un paso. Devuelve { url, file, ok, tries, fallos }.
- * `file` es el JPEG local (sirve de respaldo si no se puede animar).
+ * Imagen clave revisada de un paso. Devuelve { url, file, ok, tries, fallos } (o unchecked
+ * si no hay revisor). `file` es el JPEG local (sirve de respaldo si no se puede animar).
+ * baseUrl: la imagen de la que parte (hoja de personajes, o la imagen del paso anterior si
+ * es el mismo plano: edit=true, así solo cambia el estado). Si en MAX_TRIES no acierta,
+ * prueba FRESH_TRIES veces desde cero (sin imagen de partida, que a veces arrastra el
+ * peinado o la postura de la hoja).
  */
-export async function makeKeyframe({ sc, refUrl, style, file, env, getJson, download, check = checkFrame, log = () => {} }) {
+export const FRESH_TRIES = 2;
+export async function makeKeyframe({ sc, refUrl, baseUrl = refUrl, edit = false, cast = '', style, file, env, getJson, download, check = checkFrame, log = () => {} }) {
   let fix = '';
   let best = null;
-  for (let t = 1; t <= MAX_TRIES; t++) {
-    const url = await replicate(KEY_MODEL, { prompt: keyPrompt(sc, style, fix), input_image: refUrl, aspect_ratio: '9:16', output_format: 'jpg', safety_tolerance: 2 }, { env, getJson });
+  for (let t = 1; t <= MAX_TRIES + FRESH_TRIES; t++) {
+    const fresh = t > MAX_TRIES;
+    const url = fresh
+      ? await replicate(REF_MODEL, { prompt: freshPrompt(sc, style, cast, fix), aspect_ratio: '9:16', output_format: 'jpg', safety_tolerance: 2 }, { env, getJson })
+      : await replicate(KEY_MODEL, { prompt: edit ? editPrompt(sc, style, fix) : keyPrompt(sc, style, fix), input_image: baseUrl, aspect_ratio: '9:16', output_format: 'jpg', safety_tolerance: 2 }, { env, getJson });
     const jpeg = await smallJpeg(url, file, download);
     let verdict;
     try {
@@ -107,7 +131,7 @@ export async function makeKeyframe({ sc, refUrl, style, file, env, getJson, down
     }
     best = { url, file, ok: verdict.ok, tries: t, fallos: verdict.fallos };
     if (verdict.ok) return best;
-    log(`[escena] g${sc.gi} intento ${t}: ${verdict.fallos}`);
+    log(`[escena] g${sc.gi} intento ${t}${fresh ? ' (desde cero)' : edit ? ' (editando el paso anterior)' : ''}: ${verdict.fallos}`);
     fix = verdict.correccion || verdict.fallos;
   }
   return best;

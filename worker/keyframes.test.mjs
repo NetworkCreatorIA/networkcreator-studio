@@ -30,3 +30,33 @@ test('checkFrame: la app responde error → lanza', async () => {
   const env = { STUDIO_WORKER_TOKEN: 't'.repeat(32), STUDIO_APP_URL: 'https://app.example' };
   await assert.rejects(checkFrame({ jpeg, line: 'x', sc, env, fetchImpl: async () => ({ ok: false, status: 502 }) }), /frame-check 502/);
 });
+
+test('makeKeyframe: edita la imagen anterior; si no acierta, prueba desde cero; con todo mal devuelve ok:false', async () => {
+  const { makeKeyframe, MAX_TRIES, FRESH_TRIES } = await import('./keyframes.mjs');
+  const { mkdtemp, writeFile } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const path = await import('node:path');
+  const dir = await mkdtemp(path.join(tmpdir(), 'kf-'));
+  const calls = [];
+  const getJson = async (url, init) => {
+    const body = JSON.parse(init.body);
+    calls.push({ model: url.split('/models/')[1], input: body.input });
+    return { status: 'succeeded', output: `https://img.example/${calls.length}.jpg` };
+  };
+  // Imagen JPEG válida para ffmpeg (1x1 negro).
+  const { run } = await import('./render.mjs');
+  const src = path.join(dir, 'src.jpg');
+  await run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=black:s=16x16', '-frames:v', '1', src]);
+  const download = async (_url, file) => writeFile(file, await (await import('node:fs/promises')).readFile(src));
+  const checks = [];
+  const check = async () => { checks.push(1); return { ok: false, fallos: 'no se ve la línea', correccion: 'show a sharp line' }; };
+  const k = await makeKeyframe({ sc: { gi: 1, prompt: 'line above the ear' }, refUrl: 'https://ref', baseUrl: 'https://prev', edit: true, cast: 'Client: young man', style: '3D', file: path.join(dir, 'k.jpg'), env: {}, getJson, download, check });
+  assert.equal(k.ok, false);
+  assert.equal(calls.length, MAX_TRIES + FRESH_TRIES);
+  assert.equal(calls[0].input.input_image, 'https://prev');
+  assert.match(calls[0].input.prompt, /^Edit this image/);
+  assert.match(calls[1].input.prompt, /show a sharp line/);
+  assert.equal(calls.at(-1).input.input_image, undefined); // desde cero
+  assert.match(calls.at(-1).model, /flux-1\.1-pro/);
+  assert.match(calls.at(-1).input.prompt, /Client: young man/);
+});
