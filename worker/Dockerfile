@@ -74,7 +74,7 @@ COPY --from=voices /models/voces /models/voces
 WORKDIR /app
 # lib/*.ts se cargan tal cual (Node 22 quita los tipos); necesitan "type": "module".
 RUN echo '{"type":"module","private":true}' > /app/package.json
-COPY lib/transcript.ts lib/overlays.ts lib/cuts.ts lib/textlayout.ts lib/takes.ts lib/fonts.ts lib/scenes.ts lib/voices.ts lib/trends.ts lib/animation.ts lib/hashtags.ts lib/igtoken.ts lib/instagram.ts lib/reference.ts ./lib/
+COPY lib/transcript.ts lib/overlays.ts lib/cuts.ts lib/textlayout.ts lib/takes.ts lib/fonts.ts lib/scenes.ts lib/voices.ts lib/trends.ts lib/animation.ts lib/hashtags.ts lib/igtoken.ts lib/instagram.ts lib/reference.ts lib/frameCheck.ts ./lib/
 COPY --from=deps /app/worker/node_modules ./worker/node_modules
 # Escenas animadas (worker/scenes.mjs): Chromium ligero de Playwright (headless shell)
 # y sus librerías. Pinta las tarjetas y se cierra antes de que monte FFmpeg.

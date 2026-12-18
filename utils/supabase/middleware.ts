@@ -38,7 +38,8 @@ export async function updateSession(request: NextRequest) {
     path.startsWith('/auth') ||
     path === '/api/hotmart' ||
     path === '/creditos' ||
-    path.startsWith('/api/music-sync'); // con su propia clave (STUDIO_SYNC_TOKEN)
+    path.startsWith('/api/music-sync') || // con su propia clave (STUDIO_SYNC_TOKEN)
+    path === '/api/frame-check'; // con su propia clave (STUDIO_WORKER_TOKEN)
 
   if (!user && !isPublic) {
     const url = request.nextUrl.clone();

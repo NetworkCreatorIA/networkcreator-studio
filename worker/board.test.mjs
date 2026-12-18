@@ -78,10 +78,10 @@ test('escena real: vídeo por fotogramas, foto con zoom y titular si no hay imag
   assert.equal(boardHtml(plan, timings).reales, 0);
 });
 
-test('escena sin búsqueda → titular; como mucho 6 reales', () => {
-  const lines = Array.from({ length: 8 }, (_, i) => `Frase número ${i + 1} del vídeo`);
+test('escena sin búsqueda → titular; como mucho 10 reales', () => {
+  const lines = Array.from({ length: 12 }, (_, i) => `Frase número ${i + 1} del vídeo`);
   const plan = normalizePlan({ escenas: lines.map((_, i) => ({ frase: i + 1, clave: 'vídeo', pieza: 'escena', detalle: i === 0 ? {} : { buscar: 'boxing <b>gym</b>' } })) }, lines);
   assert.equal(plan.escenas[0].pieza, 'titular');
-  assert.equal(plan.escenas.filter((s) => s.pieza === 'escena').length, 6);
+  assert.equal(plan.escenas.filter((s) => s.pieza === 'escena').length, 10);
   assert.equal(plan.escenas[1].detalle.buscar, 'boxing b gym b');
 });

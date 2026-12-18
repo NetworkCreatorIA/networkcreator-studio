@@ -8,6 +8,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { readFile, rm } from 'node:fs/promises';
 import { run } from './render.mjs';
+import { CHECK_SCHEMA, CHECK_SYSTEM, checkText, toVerdict } from '../lib/frameCheck.ts';
 
 const MODEL = process.env.STUDIO_MODEL || 'claude-opus-5-5';
 const REF_MODEL = 'black-forest-labs/flux-1.1-pro';
@@ -43,27 +44,24 @@ export function keyPrompt(sc, style, fix = '') {
   ].filter(Boolean).join(' ');
 }
 
-const CHECK_SCHEMA = {
-  type: 'object',
-  additionalProperties: false,
-  properties: {
-    ok: { type: 'boolean' },
-    fallos: { type: 'string' },
-    correccion: { type: 'string' },
-  },
-  required: ['ok', 'fallos', 'correccion'],
-};
-
-const CHECK_SYSTEM = `Eres un experto en la técnica o el oficio del vídeo (deportes de combate, barbería, cocina, fitness, lo que toque) y revisas imágenes de dibujos animados para tutoriales.
-Recibes una imagen y lo que debe enseñar (la frase de la voz y la descripción de la escena). Comprueba con ojo de experto si la imagen muestra CORRECTAMENTE ese paso de la técnica:
-posiciones del cuerpo, qué brazo/mano hace qué y dónde, herramienta correcta y en la zona correcta, estado del pelo/objeto (qué está rapado, dónde está la línea, etc.), y que los personajes y el encuadre dejen verlo.
-- ok: true solo si alguien que sabe de esto diría «sí, así se hace este paso». Detalles de estilo o pequeñas imperfecciones de dibujo no cuentan.
-- fallos: en español, corto, qué está mal (vacío si ok).
-- correccion: en INGLÉS, instrucción concreta y física para que el siguiente intento quede bien (p. ej. "the attacker must be seated BEHIND the partner, both facing the same direction, attacker's right forearm across the front of the partner's neck"). Vacío si ok.`;
-
-/** Claude mira la imagen y dice si el paso está bien hecho. */
-export async function checkFrame({ jpeg, line, sc, client = new Anthropic(), model = MODEL }) {
-  const res = await client.beta.messages.create({
+/**
+ * Claude mira la imagen y dice si el paso está bien hecho. Con ANTHROPIC_API_KEY llama
+ * directo; si la clave solo está en Vercel, pasa por la app (/api/frame-check, protegida
+ * con STUDIO_WORKER_TOKEN). Sin ninguna de las dos, lanza: la escena queda «sin revisar».
+ */
+export async function checkFrame({ jpeg, line, sc, env = process.env, fetchImpl = fetch, client, model = env.STUDIO_MODEL || MODEL }) {
+  const text = checkText(line, sc.tema ?? '', sc.prompt || sc.buscar || '');
+  if (!client && !env.ANTHROPIC_API_KEY?.startsWith('sk-')) {
+    if (!(env.STUDIO_WORKER_TOKEN && env.STUDIO_APP_URL)) throw new Error('sin revisor (falta la clave de Claude)');
+    const res = await fetchImpl(`${env.STUDIO_APP_URL.replace(/\/$/, '')}/api/frame-check`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${env.STUDIO_WORKER_TOKEN}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jpeg: jpeg.toString('base64'), text }),
+    });
+    if (!res.ok) throw new Error(`frame-check ${res.status}`);
+    return toVerdict(await res.json());
+  }
+  const res = await (client ?? new Anthropic({ apiKey: env.ANTHROPIC_API_KEY })).beta.messages.create({
     model,
     max_tokens: 1500,
     betas: ['server-side-fallback-2026-07-01'],
@@ -74,14 +72,12 @@ export async function checkFrame({ jpeg, line, sc, client = new Anthropic(), mod
       role: 'user',
       content: [
         { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: jpeg.toString('base64') } },
-        { type: 'text', text: `Frase de la voz: «${line}»\nTema del vídeo: ${sc.tema ?? ''}\nLo que debe verse: ${sc.prompt || sc.buscar}` },
+        { type: 'text', text },
       ],
     }],
   });
   if (res.stop_reason === 'refusal') return { ok: true, fallos: '', correccion: '' }; // no bloquea el vídeo
-  const text = res.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('');
-  const out = JSON.parse(text);
-  return { ok: Boolean(out.ok), fallos: String(out.fallos ?? ''), correccion: String(out.correccion ?? '') };
+  return toVerdict(JSON.parse(res.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('')));
 }
 
 /** Baja una imagen y la deja en JPEG pequeño (para que Claude la mire). */

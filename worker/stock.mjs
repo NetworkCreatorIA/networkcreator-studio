@@ -427,13 +427,15 @@ async function resolveAnimated(wanted, { dir, userId, plan, library, env, fetchI
   const gj = (url, init) => getJson(fetchImpl, url, init);
   const dl = (url, file) => download(fetchImpl, url, file);
   const styleText = ANIM_STYLES[style] ?? ANIM_STYLES['3d'];
-  const verify = check ?? (env.ANTHROPIC_API_KEY ? checkFrame : async () => ({ ok: true, fallos: '', correccion: '' }));
+  const verify = check ?? ((a) => checkFrame({ ...a, env, fetchImpl })); // sin revisor → lanza → «sin revisar»
   const toGen = jobs.filter((j) => !j.lib);
   let refUrl = null;
   if (canGen && left.video > 0 && toGen.length) {
     refUrl = await makeReference({ cast: cast || 'the characters of the scene', style: styleText, env, getJson: gj })
       .catch((e) => { log(`[escena] hoja de personajes: ${e?.message ?? e}`); report.motivo ??= /\b402\b|credit/i.test(String(e?.message)) ? 'sin_saldo' : null; return null; });
   }
+  // Cuántas escenas se animan por vídeo (las demás quedan como imagen clave con zoom lento).
+  let animLeft = Number(env.STUDIO_ANIM_PER_VIDEO) || 6;
   await limited(toGen, Number(env.STUDIO_VIDEO_CONCURRENCY) || 2, async (j) => {
     if (!refUrl || left.video <= 0) return;
     left.video--;
@@ -441,6 +443,9 @@ async function resolveAnimated(wanted, { dir, userId, plan, library, env, fetchI
     try {
       j.key = await makeKeyframe({ sc, refUrl, style: styleText, file: path.join(dir, `key-g${sc.gi}.jpg`), env, getJson: gj, download: dl, check: verify, log });
       log(`[escena] g${sc.gi} «${sc.buscar}»: imagen clave ${j.key.unchecked ? 'SIN REVISAR' : j.key.ok ? 'revisada ✓' : '✗ sin acertar'} (${j.key.tries} intento${j.key.tries > 1 ? 's' : ''})`);
+      // Solo se anima lo que Claude ha dado por bueno (o si no hay revisor); lo demás, imagen fija.
+      if ((!j.key.ok && !j.key.unchecked) || animLeft <= 0) return;
+      animLeft--;
       const url = await animateKeyframe({ sc, imageUrl: j.key.url, style: styleText, durS: sc.dur, env, getJson: gj });
       const raw = await dl(url, path.join(dir, `anim-g${sc.gi}.raw`));
       j.clip = await libraryClip(raw, path.join(dir, `anim-g${sc.gi}.mp4`)).finally(() => rm(raw, { force: true }));

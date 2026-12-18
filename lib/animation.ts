@@ -167,12 +167,12 @@ export type Scene = {
   detalle?: Record<string, unknown>;
   sonido?: { categoria: string; en_palabra?: string } | null;
 };
-export type ScenePlan = { escenas: Scene[]; ganchos?: string[]; reparto?: string };
+export type ScenePlan = { escenas: Scene[]; ganchos?: string[]; reparto?: string; escenario?: string };
 
 const clip = (s: unknown, n: number) => String(s ?? '').replace(/[<>]/g, '').trim().slice(0, n);
 
 /** Máximo de escenas reales por vídeo (cada una es una búsqueda y, si no hay, una imagen generada). */
-export const MAX_REAL_SCENES = 6;
+export const MAX_REAL_SCENES = 10;
 
 /** Detalle de una «escena» real: búsqueda y prompt en inglés, sin caracteres raros. */
 function realDetail(d: unknown): Record<string, unknown> {
@@ -227,8 +227,10 @@ export function normalizePlan(plan: Partial<ScenePlan> | null | undefined, lines
     });
   }
   const ganchos = (plan?.ganchos ?? []).map((g) => clip(g, 160)).filter((g) => g.split(/\s+/).length >= 3).slice(0, 3);
-  const reparto = plan?.reparto ? clip(plan.reparto, 500) : undefined;
-  return reparto ? { escenas, ganchos, reparto } : { escenas, ganchos };
+  const out: ScenePlan = { escenas, ganchos };
+  if (plan?.reparto) out.reparto = clip(plan.reparto, 500);
+  if (plan?.escenario) out.escenario = clip(plan.escenario, 300);
+  return out;
 }
 
 export const STATUS_LABEL: Record<string, string> = {
