@@ -7,6 +7,7 @@
     "start": "node index.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.22.0",
     "@supabase/supabase-js": "^2.45.4",
     "onnxruntime-node": "1.31.1",
     "playwright-core": "1.66.0"

@@ -325,6 +325,7 @@ export function realScenes(plan, timings) {
       gi,
       buscar: String(g.scenes[0].detalle.buscar),
       prompt: String(g.scenes[0].detalle.prompt || g.scenes[0].detalle.buscar),
+      line: g.scenes.map((sc) => timings.lines[sc.frase - 1]?.text ?? '').join(' ').trim(),
       dur: r3(Math.max(0.5, g.end - Math.max(0, g.t0)) + 0.2),
     }));
 }

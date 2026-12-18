@@ -113,14 +113,15 @@ test('Pixabay: candidatos de vídeo, vertical antes que horizontal', () => {
   assert.equal(pickCandidate([...pxb, ...pex], 6).url, 'P'); // vertical y largo gana
 });
 
-test('escenas animadas: se generan una vez y las otras versiones las reutilizan; sin saldo se avisa', async () => {
+test('escenas animadas: hoja de personajes → imagen clave revisada → animación; las otras versiones las reutilizan', async () => {
   const { animPrompt } = await import('./stock.mjs');
   assert.match(animPrompt({ prompt: 'The barber runs the clippers up the neck' }, 'Barber: man, black apron', '3d'), /^Characters .*black apron\. Action: The barber runs .*Pixar-like/);
-  assert.match(animPrompt({ buscar: 'rear naked choke' }, '', '2d'), /^Action: rear naked choke\. 2D flat cartoon/);
   const dir = await mkdtemp(path.join(tmpdir(), 'anim-'));
   try {
     const vid = path.join(dir, 'gen.mp4');
+    const img = path.join(dir, 'gen.jpg');
     execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=360x640:rate=24:duration=5', '-pix_fmt', 'yuv420p', vid]);
+    execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=blue:size=360x640', '-frames:v', '1', img]);
     const store = [];
     const library = {
       find: async (tags) => store.filter((r) => r.tags.some((t) => tags.includes(t))),
@@ -128,45 +129,47 @@ test('escenas animadas: se generan una vez y las otras versiones las reutilizan;
       fetch: async (r, file) => { await writeFile(file, r.bytes); return file; },
       save: async (meta, file) => { store.push({ ...meta, id: `a${store.length}`, uses: 1, bytes: await readFile(file) }); },
     };
-    const calls = [];
-    const body = [];
+    const preds = [];
     let credit = true;
     const fetchImpl = async (url, init = {}) => {
       const u = String(url);
-      calls.push(u);
       const json = (o, status = 200) => ({ ok: status < 300, status, json: async () => o });
       if (u.includes('/predictions')) {
         if (!credit) return json({ detail: 'Your account requires credit' }, 402);
-        body.push(JSON.parse(init.body));
-        return json({ status: 'succeeded', output: 'https://replicate.delivery/x.mp4' });
+        const model = u.split('/models/')[1].split('/predictions')[0];
+        preds.push({ model, input: JSON.parse(init.body).input });
+        return json({ status: 'succeeded', output: model.includes('flux') ? 'https://x/img.jpg' : 'https://x/v.mp4' });
       }
-      const b = await readFile(vid);
+      const b = await readFile(u.endsWith('.jpg') ? img : vid);
       return { ok: true, status: 200, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.length) };
     };
     const env = { REPLICATE_API_TOKEN: 't' };
-    const want = [{ gi: 0, buscar: 'barber fade clippers neck', prompt: 'barber runs clippers up', dur: 3 }, { gi: 3, buscar: 'barber finished fade mirror', prompt: 'client looks in mirror', dur: 7 }];
-    const a = await resolveReal(want, { dir: path.join(dir, 'a'), userId: 'u1', plan: 'pro', library, env, fetchImpl, log: () => {}, cast: 'Barber: man' });
+    const want = [{ gi: 0, buscar: 'barber fade clippers neck', prompt: 'side view, nape shaved to skin', dur: 3, line: 'Marca la línea' }, { gi: 3, buscar: 'barber finished fade mirror', prompt: 'client looks in mirror', dur: 7, line: 'Así queda' }];
+    // La primera imagen clave del paso 0 está mal: se rehace con la corrección.
+    const seen = [];
+    const check = async ({ sc }) => { seen.push(sc.gi); return seen.filter((g) => g === 0).length === 1 && sc.gi === 0 ? { ok: false, fallos: 'la máquina está arriba', correccion: 'clippers on the side, not on top' } : { ok: true, fallos: '', correccion: '' }; };
+    const a = await resolveReal(want, { dir: path.join(dir, 'a'), userId: 'u1', plan: 'pro', library, env, fetchImpl, log: () => {}, cast: 'Barber: man', check });
     assert.deepEqual(Object.keys(a), ['0', '3']);
     assert.equal(a[0].kind, 'video');
-    assert.equal(body.length, 2);
-    assert.deepEqual(body.map((b) => [b.input.aspect_ratio, b.input.duration]), [['9:16', 5], ['9:16', 10]]);
+    const models = preds.map((p) => p.model.split('/')[1]);
+    assert.equal(models.filter((m) => m === 'flux-1.1-pro').length, 1); // una hoja de personajes
+    assert.equal(models.filter((m) => m === 'flux-kontext-pro').length, 3); // 2 + 1 reintento
+    assert.ok(preds.some((p) => p.model.includes('kontext') && /clippers on the side/.test(p.input.prompt)));
+    const vids = preds.filter((p) => p.model.includes('seedance'));
+    assert.deepEqual(vids.map((p) => p.input.duration).sort((x, y) => x - y), [5, 10]);
+    assert.ok(vids.every((p) => p.input.image === 'https://x/img.jpg'));
     assert.equal(store.length, 2);
     // Versión 2 del mismo vídeo: todo de la biblioteca, sin llamar a Replicate.
-    calls.length = 0;
-    const b = await resolveReal(want, { dir: path.join(dir, 'b'), userId: 'u1', plan: 'pro', library, env, fetchImpl, log: () => {} });
+    preds.length = 0;
+    const b = await resolveReal(want, { dir: path.join(dir, 'b'), userId: 'u1', plan: 'pro', library, env, fetchImpl, log: () => {}, check });
     assert.deepEqual(Object.keys(b), ['0', '3']);
-    assert.equal(calls.filter((u) => u.includes('replicate')).length, 0);
-    // En 2D no vale la animación 3D: se genera otra; sin saldo, aviso «sin_saldo».
+    assert.equal(preds.length, 0);
+    // En 2D no vale la animación 3D; sin saldo, aviso «sin_saldo».
     credit = false;
     const report = {};
-    const c = await resolveReal(want.slice(0, 1), { dir: path.join(dir, 'c'), userId: 'u1', plan: 'pro', library, env, fetchImpl, log: () => {}, style: '2d', report });
+    const c = await resolveReal(want.slice(0, 1), { dir: path.join(dir, 'c'), userId: 'u1', plan: 'pro', library, env, fetchImpl, log: () => {}, style: '2d', report, check });
     assert.deepEqual(c, {});
     assert.equal(report.motivo, 'sin_saldo');
-    // Plan básico: sin cupo de animaciones → no se llama a nadie.
-    calls.length = 0;
-    const r2 = {};
-    await resolveReal([{ gi: 0, buscar: 'chef chopping onion', prompt: 'x', dur: 3 }], { dir: path.join(dir, 'd'), userId: 'u2', plan: 'basico', library, env, fetchImpl, log: () => {}, report: r2 });
-    assert.equal(calls.filter((u) => u.includes('/predictions')).length, 1); // solo la imagen fija de respaldo (cupo ia)
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

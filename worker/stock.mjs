@@ -16,6 +16,7 @@
 import { mkdir, readdir, readFile, writeFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { run } from './render.mjs';
+import { makeReference, makeKeyframe, animateKeyframe, checkFrame } from './keyframes.mjs';
 
 const W = 1080;
 const H = 1920;
@@ -276,13 +277,13 @@ export const hasRealSource = (env = process.env) => Boolean(env.PEXELS_API_KEY |
  * a `dir` (donde está board.html). Una escena que falla se queda sin entrada (será un titular).
  * library: supabaseLibrary(...) o null (sin biblioteca); userId y plan para el tope del mes.
  */
-export async function resolveReal(wanted, { dir, userId = null, plan = 'none', library = null, env = process.env, fetchImpl = fetch, log = console.log, report = {}, mode = 'animado', cast = '', style = '3d' } = {}) {
+export async function resolveReal(wanted, { dir, userId = null, plan = 'none', library = null, env = process.env, fetchImpl = fetch, log = console.log, report = {}, mode = 'animado', cast = '', style = '3d', topic = '', check = null } = {}) {
   const out = {};
   report.motivo = (mode === 'animado' ? env.REPLICATE_API_TOKEN : hasRealSource(env)) ? null : 'sin_claves';
   if (!wanted?.length) return out;
   if (!library && report.motivo === 'sin_claves') return out;
   await mkdir(dir, { recursive: true });
-  if (mode === 'animado') return resolveAnimated(wanted, { dir, userId, plan, library, env, fetchImpl, log, report, cast, style });
+  if (mode === 'animado') return resolveAnimated(wanted, { dir, userId, plan, library, env, fetchImpl, log, report, cast, style, topic, check });
   const quota = realQuota(plan);
   const spent = library && userId ? await library.counts(userId).catch(() => ({ ...quota })) : { stock: 0, ia: 0 };
   const left = { stock: Math.max(0, quota.stock - spent.stock), ia: Math.max(0, quota.ia - spent.ia) };
@@ -405,7 +406,7 @@ export async function resolveReal(wanted, { dir, userId = null, plan = 'none', l
  * pida lo mismo, reutilizan sin pagar); lo que falta se genera en paralelo con Replicate.
  * Sin cupo o si falla, se prueba una imagen IA en el mismo estilo; si no, titular.
  */
-async function resolveAnimated(wanted, { dir, userId, plan, library, env, fetchImpl, log, report, cast, style }) {
+async function resolveAnimated(wanted, { dir, userId, plan, library, env, fetchImpl, log, report, cast, style, topic, check }) {
   const out = {};
   const quota = realQuota(plan);
   const spent = library && userId ? await library.counts(userId).catch(() => ({ ...quota })) : { stock: 0, ia: 0, video: 0 };
@@ -415,25 +416,39 @@ async function resolveAnimated(wanted, { dir, userId, plan, library, env, fetchI
   for (const sc of wanted) {
     const rel = `real/g${sc.gi}`;
     const abs = path.join(dir, rel);
-    const tags = [...sceneTags(sc.buscar), `style${style}`];
-    const lib = library ? rankLibrary(await library.find(tags).catch(() => []), tags, usedLib).filter((r) => r.source === 'ia_video' && r.tags.includes(`style${style}`) && r.kind === 'video') : [];
+    const tags = [...sceneTags(sc.buscar), `style${style}`, 'kf2']; // kf2: hechas con imagen clave revisada
+    const lib = library ? rankLibrary(await library.find(tags).catch(() => []), tags, usedLib).filter((r) => r.source === 'ia_video' && r.tags.includes(`style${style}`) && r.tags.includes('kf2') && r.kind === 'video') : [];
     jobs.push({ sc, rel, abs, tags, lib: lib.find((r) => r.score >= 0.75) ?? null });
     if (jobs.at(-1).lib) usedLib.add(jobs.at(-1).lib.id);
   }
-  // Generar en paralelo lo que no está en la biblioteca (dentro del cupo).
+  // Generar lo que no está en la biblioteca (dentro del cupo): hoja de personajes (una vez),
+  // imagen clave de cada paso revisada por Claude, y animación de esa imagen.
   const canGen = Boolean(env.REPLICATE_API_TOKEN);
-  await limited(jobs.filter((j) => !j.lib), Number(env.STUDIO_VIDEO_CONCURRENCY) || 2, async (j) => {
-    if (!canGen || left.video <= 0) return;
+  const gj = (url, init) => getJson(fetchImpl, url, init);
+  const dl = (url, file) => download(fetchImpl, url, file);
+  const styleText = ANIM_STYLES[style] ?? ANIM_STYLES['3d'];
+  const verify = check ?? (env.ANTHROPIC_API_KEY ? checkFrame : async () => ({ ok: true, fallos: '', correccion: '' }));
+  const toGen = jobs.filter((j) => !j.lib);
+  let refUrl = null;
+  if (canGen && left.video > 0 && toGen.length) {
+    refUrl = await makeReference({ cast: cast || 'the characters of the scene', style: styleText, env, getJson: gj })
+      .catch((e) => { log(`[escena] hoja de personajes: ${e?.message ?? e}`); report.motivo ??= /\b402\b|credit/i.test(String(e?.message)) ? 'sin_saldo' : null; return null; });
+  }
+  await limited(toGen, Number(env.STUDIO_VIDEO_CONCURRENCY) || 2, async (j) => {
+    if (!refUrl || left.video <= 0) return;
     left.video--;
-    const prompt = animPrompt(j.sc, cast, style);
+    const sc = { ...j.sc, tema: topic };
     try {
-      const raw = await aiVideo({ prompt, durS: j.sc.dur, file: path.join(dir, `anim-g${j.sc.gi}.raw`), env, fetchImpl });
-      j.clip = await libraryClip(raw, path.join(dir, `anim-g${j.sc.gi}.mp4`)).finally(() => rm(raw, { force: true }));
-      j.clipS = j.sc.dur > 6 ? 10 : 5;
+      j.key = await makeKeyframe({ sc, refUrl, style: styleText, file: path.join(dir, `key-g${sc.gi}.jpg`), env, getJson: gj, download: dl, check: verify, log });
+      log(`[escena] g${sc.gi} «${sc.buscar}»: imagen clave ${j.key.ok ? 'revisada ✓' : '✗ sin acertar'} (${j.key.tries} intento${j.key.tries > 1 ? 's' : ''})`);
+      const url = await animateKeyframe({ sc, imageUrl: j.key.url, style: styleText, durS: sc.dur, env, getJson: gj });
+      const raw = await dl(url, path.join(dir, `anim-g${sc.gi}.raw`));
+      j.clip = await libraryClip(raw, path.join(dir, `anim-g${sc.gi}.mp4`)).finally(() => rm(raw, { force: true }));
+      j.clipS = sc.dur > 6 ? 10 : 5;
     } catch (e) {
-      left.video++;
+      if (!j.key) left.video++;
       j.err = String(e?.message ?? e);
-      log(`[escena] g${j.sc.gi} «${j.sc.buscar}»: no se ha podido animar: ${j.err}`);
+      log(`[escena] g${sc.gi} «${sc.buscar}»: no se ha podido animar: ${j.err}`);
     }
   });
   for (const j of jobs) {
@@ -459,7 +474,15 @@ async function resolveAnimated(wanted, { dir, userId, plan, library, env, fetchI
           continue;
         }
       }
-      // Respaldo: una imagen fija en el mismo estilo (más barata), con zoom lento.
+      // Respaldo 1: la imagen clave ya revisada, fija con zoom lento.
+      if (j.key?.file) {
+        await mkdir(abs, { recursive: true });
+        await fitImage(j.key.file, path.join(abs, 'foto.jpg'));
+        out[sc.gi] = { kind: 'img', src: `${rel}/foto.jpg` };
+        log(`[escena] g${sc.gi} «${sc.buscar}»: imagen clave fija`);
+        continue;
+      }
+      // Respaldo 2: una imagen fija en el mismo estilo (más barata), con zoom lento.
       if (canGen && left.ia > 0) {
         const raw = await aiImage({ prompt: animPrompt(sc, cast, style), file: path.join(dir, `img-g${sc.gi}.ai`), env, fetchImpl });
         if (raw) {

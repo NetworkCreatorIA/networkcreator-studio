@@ -648,7 +648,7 @@ async function renderAnimationJob({ animation_id }) {
       progress(12, 'Buscando imágenes reales');
       const prof = (await supabase.from('studio_profiles').select('plan').eq('user_id', an.user_id).maybeSingle()).data;
       reales = await resolveReal(wanted, { dir, userId: an.user_id, plan: prof?.plan ?? 'none', library: supabaseLibrary(supabase), report: realReport,
-        mode: process.env.STUDIO_SCENE_MODE || 'animado', cast: an.plan?.reparto ?? '', style: v.escenas === '2d' ? '2d' : '3d' }).catch((e) => (console.warn('[escena]', e?.message ?? e), {}));
+        mode: process.env.STUDIO_SCENE_MODE || 'animado', cast: an.plan?.reparto ?? '', topic: [an.topic, an.details].filter(Boolean).join(' · '), style: v.escenas === '2d' ? '2d' : '3d' }).catch((e) => (console.warn('[escena]', e?.message ?? e), {}));
     }
     const board = boardHtml(an.plan, timings, { paleta: v.paleta, subtitulos: v.subtitulos, final: v.final, reales });
     progress(15, 'Dibujando las escenas');

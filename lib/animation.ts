@@ -146,7 +146,7 @@ export const PIECES = {
   avion: 'compartir, enviar (el CTA): avión de papel y pill. detalle: { texto }',
   lista: 'pasos o varias cosas: pills que entran una a una. detalle: { items: [≤ 4 textos cortos], color }',
   versus: 'dos opciones frente a frente: dos tarjetas con VS. detalle: { izq, der }',
-  escena: 'algo que se HACE o se VE (un oficio, una técnica de deporte, un paso de un tutorial, un evento, un lugar): escena de dibujos animados con personajes haciendo exactamente lo que dice la frase, a pantalla completa con los subtítulos encima. detalle: { buscar (en INGLÉS, 2-5 palabras clave de la acción: "barber fade clippers neck"), prompt (en INGLÉS, 1-2 frases: quién hace qué, con qué, dónde, y el movimiento; concreto y físico: "The barber runs the clippers upward from the client\'s neckline, blending the hair from short to longer"), etiqueta (opcional, ≤ 3 palabras) }',
+  escena: 'algo que se HACE o se VE (un oficio, una técnica de deporte, un paso de un tutorial, un evento, un lugar): escena de dibujos animados con los personajes haciendo exactamente lo que dice la frase, a pantalla completa con los subtítulos encima. detalle: { buscar (en INGLÉS, 2-5 palabras clave: "barber fade clippers side"), prompt (en INGLÉS, la FOTO FIJA exacta de ese paso, 2-4 frases: posición de cada personaje y de cada brazo/mano/pierna, qué toca qué, la herramienta y en qué zona, el ESTADO visible en ese momento (pelo: qué zona rapada al cero, dónde está la línea, qué queda largo) y el ángulo de cámara que mejor lo enseña), etiqueta (opcional, ≤ 3 palabras) }',
   sigue: 'la misma pieza de la frase anterior continúa (se transforma). Usa accion: "parar" | "resaltar" | "subir"',
 } as const;
 export type Piece = keyof typeof PIECES;
