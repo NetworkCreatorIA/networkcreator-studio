@@ -25,6 +25,12 @@ const DL_T = 90_000;
 const FIT = `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H}`;
 const LIB_MAX_S = 15;
 const LIB_BUCKET = 'studio-scenes';
+// Estilos de las escenas animadas (variant.escenas: '3d' | '2d').
+export const ANIM_STYLES = {
+  '3d': '3D animated cartoon short film, Pixar-like stylized characters, expressive faces and hands, soft studio lighting, simple clean background, smooth natural motion, medium shot, vertical 9:16 framing, no text, no subtitles, no logos',
+  '2d': '2D flat cartoon animation, clean vector style, bold outlines, flat pastel colors, simple background, smooth character animation, medium shot, vertical 9:16 framing, no text, no subtitles, no logos',
+};
+const VIDEO_MODEL = 'bytedance/seedance-1-lite';
 const AI_STYLE = 'photorealistic vertical photo, natural light, candid, no text, no captions, no logos, no watermark, no famous people';
 
 /** El archivo de vídeo de Pexels que se baja: vertical, mp4, cerca de 1920 de alto y sin 4K. */
@@ -136,10 +142,35 @@ async function aiImage({ prompt, file, env, fetchImpl }) {
 
 /** Tope al mes por usuario de escenas NUEVAS (reutilizar de la biblioteca no cuenta). */
 export const REAL_MONTHLY = {
-  basico: { stock: 60, ia: 10 },
-  pro: { stock: 150, ia: 30 },
+  // video = escenas animadas generadas (las más caras; ~0,2 $ cada una). Provisional hasta cerrar los planes.
+  basico: { stock: 60, ia: 10, video: 0 },
+  pro: { stock: 150, ia: 30, video: 40 },
+  max: { stock: 300, ia: 60, video: 200 },
 };
-export const realQuota = (plan) => REAL_MONTHLY[plan] ?? { stock: 0, ia: 0 };
+export const realQuota = (plan) => REAL_MONTHLY[plan] ?? { stock: 0, ia: 0, video: 0 };
+
+/** Prompt de una escena animada: reparto fijo + acción + estilo. */
+export function animPrompt(sc, cast = '', style = '3d') {
+  return [cast && `Characters (keep identical in every shot): ${cast}`, `Action: ${sc.prompt || sc.buscar}`, ANIM_STYLES[style] ?? ANIM_STYLES['3d']]
+    .filter(Boolean).join('. ').slice(0, 1800);
+}
+
+/** Escena animada con Replicate (texto → vídeo). Devuelve el archivo .mp4 o lanza. */
+export async function aiVideo({ prompt, durS, file, env, fetchImpl, model = env.STUDIO_VIDEO_MODEL || VIDEO_MODEL }) {
+  const auth = { Authorization: `Bearer ${env.REPLICATE_API_TOKEN}`, 'Content-Type': 'application/json' };
+  let p = await getJson(fetchImpl, `https://api.replicate.com/v1/models/${model}/predictions`, {
+    method: 'POST',
+    headers: auth,
+    body: JSON.stringify({ input: { prompt, duration: durS > 6 ? 10 : 5, resolution: '720p', aspect_ratio: '9:16', camera_fixed: false } }),
+  });
+  for (let k = 0; k < 150 && !['succeeded', 'failed', 'canceled'].includes(p.status) && p.urls?.get; k++) {
+    await new Promise((r) => setTimeout(r, 2000));
+    p = await getJson(fetchImpl, p.urls.get, { headers: auth });
+  }
+  const url = Array.isArray(p.output) ? p.output[0] : p.output;
+  if (p.status !== 'succeeded' || !url) throw new Error(`replicate vídeo ${p.status}${p.error ? `: ${String(p.error).slice(0, 120)}` : ''}`);
+  return download(fetchImpl, url, file);
+}
 
 /** Cuántos vídeos de la biblioteca parecidos bastan para dejar de buscar nuevos en Pexels. */
 export const LIB_ENOUGH = 3;
@@ -198,7 +229,7 @@ export function supabaseLibrary(supabase) {
         if (error) throw error;
         return count ?? 0;
       };
-      return { stock: await n(['pexels', 'pixabay']), ia: await n(['ia']) };
+      return { stock: await n(['pexels', 'pixabay']), ia: await n(['ia']), video: await n(['ia_video']) };
     },
     async fetch(row, file) {
       const { data, error } = await supabase.storage.from(LIB_BUCKET).download(row.storage_path);
@@ -227,12 +258,13 @@ export const hasRealSource = (env = process.env) => Boolean(env.PEXELS_API_KEY |
  * a `dir` (donde está board.html). Una escena que falla se queda sin entrada (será un titular).
  * library: supabaseLibrary(...) o null (sin biblioteca); userId y plan para el tope del mes.
  */
-export async function resolveReal(wanted, { dir, userId = null, plan = 'none', library = null, env = process.env, fetchImpl = fetch, log = console.log, report = {} } = {}) {
+export async function resolveReal(wanted, { dir, userId = null, plan = 'none', library = null, env = process.env, fetchImpl = fetch, log = console.log, report = {}, mode = 'animado', cast = '', style = '3d' } = {}) {
   const out = {};
-  report.motivo = hasRealSource(env) ? null : 'sin_claves';
+  report.motivo = (mode === 'animado' ? env.REPLICATE_API_TOKEN : hasRealSource(env)) ? null : 'sin_claves';
   if (!wanted?.length) return out;
-  if (!library && !hasRealSource(env)) return out;
+  if (!library && report.motivo === 'sin_claves') return out;
   await mkdir(dir, { recursive: true });
+  if (mode === 'animado') return resolveAnimated(wanted, { dir, userId, plan, library, env, fetchImpl, log, report, cast, style });
   const quota = realQuota(plan);
   const spent = library && userId ? await library.counts(userId).catch(() => ({ ...quota })) : { stock: 0, ia: 0 };
   const left = { stock: Math.max(0, quota.stock - spent.stock), ia: Math.max(0, quota.ia - spent.ia) };
@@ -344,6 +376,87 @@ export async function resolveReal(wanted, { dir, userId = null, plan = 'none', l
     } catch (e) {
       report.motivo ??= /\b402\b/.test(String(e?.message)) ? 'sin_saldo' : 'no_encontradas';
       log(`[escena] g${sc.gi} «${sc.buscar}» sin imagen: ${e?.message ?? e}`);
+    }
+  }
+  return out;
+}
+
+/**
+ * Escenas animadas (personajes de dibujos haciendo la acción). Primero la biblioteca (solo
+ * escenas animadas del mismo estilo: así las 10 versiones de un vídeo, y cualquier usuario que
+ * pida lo mismo, reutilizan sin pagar); lo que falta se genera en paralelo con Replicate.
+ * Sin cupo o si falla, se prueba una imagen IA en el mismo estilo; si no, titular.
+ */
+async function resolveAnimated(wanted, { dir, userId, plan, library, env, fetchImpl, log, report, cast, style }) {
+  const out = {};
+  const quota = realQuota(plan);
+  const spent = library && userId ? await library.counts(userId).catch(() => ({ ...quota })) : { stock: 0, ia: 0, video: 0 };
+  const left = { video: Math.max(0, quota.video - (spent.video ?? 0)), ia: Math.max(0, quota.ia - spent.ia) };
+  const usedLib = new Set();
+  const jobs = [];
+  for (const sc of wanted) {
+    const rel = `real/g${sc.gi}`;
+    const abs = path.join(dir, rel);
+    const tags = [...sceneTags(sc.buscar), `style${style}`];
+    const lib = library ? rankLibrary(await library.find(tags).catch(() => []), tags, usedLib).filter((r) => r.source === 'ia_video' && r.tags.includes(`style${style}`) && r.kind === 'video') : [];
+    jobs.push({ sc, rel, abs, tags, lib: lib.find((r) => r.score >= 0.75) ?? null });
+    if (jobs.at(-1).lib) usedLib.add(jobs.at(-1).lib.id);
+  }
+  // Generar en paralelo lo que no está en la biblioteca (dentro del cupo).
+  const canGen = Boolean(env.REPLICATE_API_TOKEN);
+  await Promise.all(jobs.filter((j) => !j.lib).map(async (j) => {
+    if (!canGen || left.video <= 0) return;
+    left.video--;
+    const prompt = animPrompt(j.sc, cast, style);
+    try {
+      const raw = await aiVideo({ prompt, durS: j.sc.dur, file: path.join(dir, `anim-g${j.sc.gi}.raw`), env, fetchImpl });
+      j.clip = await libraryClip(raw, path.join(dir, `anim-g${j.sc.gi}.mp4`)).finally(() => rm(raw, { force: true }));
+      j.clipS = j.sc.dur > 6 ? 10 : 5;
+    } catch (e) {
+      left.video++;
+      j.err = String(e?.message ?? e);
+      log(`[escena] g${j.sc.gi} «${j.sc.buscar}»: no se ha podido animar: ${j.err}`);
+    }
+  }));
+  for (const j of jobs) {
+    const { sc, rel, abs } = j;
+    try {
+      if (j.lib) {
+        const f = await library.fetch(j.lib, path.join(dir, `lib-g${sc.gi}.mp4`));
+        const frames = await videoFrames(f, abs, sc.dur, Number(j.lib.duration_s) || 5).finally(() => rm(f, { force: true }));
+        if (frames > 0) {
+          out[sc.gi] = { kind: 'video', base: `${rel}/`, frames };
+          log(`[escena] g${sc.gi} «${sc.buscar}»: animación de la biblioteca`);
+          continue;
+        }
+      }
+      if (j.clip) {
+        const frames = await videoFrames(j.clip, abs, sc.dur, j.clipS);
+        if (frames > 0) {
+          out[sc.gi] = { kind: 'video', base: `${rel}/`, frames };
+          if (library) await library.save({ tags: j.tags, query: sc.buscar, kind: 'video', source: 'ia_video', source_id: null, duration_s: j.clipS, created_by: userId }, j.clip)
+            .catch((e) => log(`[escena] no se ha guardado en la biblioteca: ${e?.message ?? e}`));
+          await rm(j.clip, { force: true });
+          log(`[escena] g${sc.gi} «${sc.buscar}»: animación nueva`);
+          continue;
+        }
+      }
+      // Respaldo: una imagen fija en el mismo estilo (más barata), con zoom lento.
+      if (canGen && left.ia > 0) {
+        const raw = await aiImage({ prompt: animPrompt(sc, cast, style), file: path.join(dir, `img-g${sc.gi}.ai`), env, fetchImpl });
+        if (raw) {
+          left.ia--;
+          await mkdir(abs, { recursive: true });
+          await fitImage(raw, path.join(abs, 'foto.jpg')).finally(() => rm(raw, { force: true }));
+          out[sc.gi] = { kind: 'img', src: `${rel}/foto.jpg` };
+          log(`[escena] g${sc.gi} «${sc.buscar}»: imagen animada fija`);
+          continue;
+        }
+      }
+      report.motivo ??= !canGen ? 'sin_claves' : /\b402\b|credit/i.test(j.err ?? '') ? 'sin_saldo' : left.video <= 0 ? 'tope' : 'no_encontradas';
+    } catch (e) {
+      report.motivo ??= /\b402\b|credit/i.test(String(e?.message)) ? 'sin_saldo' : 'no_encontradas';
+      log(`[escena] g${sc.gi} «${sc.buscar}» sin animación: ${e?.message ?? e}`);
     }
   }
   return out;

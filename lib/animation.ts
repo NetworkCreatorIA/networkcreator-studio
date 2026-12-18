@@ -146,7 +146,7 @@ export const PIECES = {
   avion: 'compartir, enviar (el CTA): avión de papel y pill. detalle: { texto }',
   lista: 'pasos o varias cosas: pills que entran una a una. detalle: { items: [≤ 4 textos cortos], color }',
   versus: 'dos opciones frente a frente: dos tarjetas con VS. detalle: { izq, der }',
-  escena: 'algo que se VE en el mundo real (un oficio haciéndose, un deporte, un lugar, un evento con gente, un producto): vídeo real a pantalla completa con los subtítulos encima. detalle: { buscar (en INGLÉS, 2-5 palabras, lo que sale en el plano: "barber fade haircut"), prompt (en INGLÉS, una frase describiendo la foto por si no hay vídeo), etiqueta (opcional, ≤ 3 palabras) }',
+  escena: 'algo que se HACE o se VE (un oficio, una técnica de deporte, un paso de un tutorial, un evento, un lugar): escena de dibujos animados con personajes haciendo exactamente lo que dice la frase, a pantalla completa con los subtítulos encima. detalle: { buscar (en INGLÉS, 2-5 palabras clave de la acción: "barber fade clippers neck"), prompt (en INGLÉS, 1-2 frases: quién hace qué, con qué, dónde, y el movimiento; concreto y físico: "The barber runs the clippers upward from the client\'s neckline, blending the hair from short to longer"), etiqueta (opcional, ≤ 3 palabras) }',
   sigue: 'la misma pieza de la frase anterior continúa (se transforma). Usa accion: "parar" | "resaltar" | "subir"',
 } as const;
 export type Piece = keyof typeof PIECES;
@@ -167,7 +167,7 @@ export type Scene = {
   detalle?: Record<string, unknown>;
   sonido?: { categoria: string; en_palabra?: string } | null;
 };
-export type ScenePlan = { escenas: Scene[]; ganchos?: string[] };
+export type ScenePlan = { escenas: Scene[]; ganchos?: string[]; reparto?: string };
 
 const clip = (s: unknown, n: number) => String(s ?? '').replace(/[<>]/g, '').trim().slice(0, n);
 
@@ -178,7 +178,7 @@ export const MAX_REAL_SCENES = 6;
 function realDetail(d: unknown): Record<string, unknown> {
   const o = d && typeof d === 'object' ? (d as Record<string, unknown>) : {};
   const plain = (x: unknown, n: number) => String(x ?? '').replace(/[^\p{L}\p{N} ,.'-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
-  return { ...o, buscar: plain(o.buscar, 60), prompt: plain(o.prompt || o.buscar, 300), etiqueta: o.etiqueta ? plain(o.etiqueta, 30) : undefined };
+  return { ...o, buscar: plain(o.buscar, 60), prompt: plain(o.prompt || o.buscar, 450), etiqueta: o.etiqueta ? plain(o.etiqueta, 30) : undefined };
 }
 
 /**
@@ -227,7 +227,8 @@ export function normalizePlan(plan: Partial<ScenePlan> | null | undefined, lines
     });
   }
   const ganchos = (plan?.ganchos ?? []).map((g) => clip(g, 160)).filter((g) => g.split(/\s+/).length >= 3).slice(0, 3);
-  return { escenas, ganchos };
+  const reparto = plan?.reparto ? clip(plan.reparto, 500) : undefined;
+  return reparto ? { escenas, ganchos, reparto } : { escenas, ganchos };
 }
 
 export const STATUS_LABEL: Record<string, string> = {

@@ -67,7 +67,7 @@ const SceneOut = z.object({
   sonido_categoria: z.string(),
   sonido_en_palabra: z.string(),
 });
-const PlanOut = z.object({ escenas: z.array(SceneOut), ganchos: z.array(z.string()) });
+const PlanOut = z.object({ escenas: z.array(SceneOut), ganchos: z.array(z.string()), reparto: z.string() });
 
 const PLAN_SYSTEM = `Eres director de animación de Reels «tablero vivo» (fondo oscuro con rejilla, piezas neón dibujadas con código).
 Recibes el guion numerado (una frase por número). Para CADA frase decides qué se dibuja justo cuando se dice.
@@ -80,7 +80,8 @@ Reglas:
 - en_palabra: la palabra EXACTA de esa frase en la que entra la pieza (tal cual está escrita).
 - clave: UNA palabra exacta de la frase (el número o la palabra fuerte), se marca en amarillo en los subtítulos.
 - rotulo: rótulo de sección corto en mayúsculas (2-5 palabras) cuando empieza una idea nueva; vacío si sigue la misma.
-- Imágenes reales: si el tema es algo que se hace o se ve en el mundo real (un oficio como cortar el pelo o cocinar, un deporte o arte marcial, un evento con mucha gente, un lugar, un producto, un paso de un tutorial), las frases que describen eso usan «escena» (vídeo real) y las de números o ideas abstractas siguen con piezas dibujadas. En un tutorial práctico, la mayoría de pasos son «escena». Como mucho ${MAX_REAL_SCENES} escenas reales por vídeo. En «buscar», palabras en inglés de lo que se ve en el plano, concretas ("barber fade haircut clippers", "martial arts sparring", "crowd concert"); nunca nombres de personas famosas, marcas ni logotipos.
+- Escenas animadas: si el tema es algo que se hace o se ve (un oficio como cortar el pelo o cocinar, una técnica de un deporte o arte marcial, un evento con gente, un paso de un tutorial), las frases que lo describen o lo explican usan «escena»: personajes de dibujos animados haciendo EXACTAMENTE lo que dice la frase (si dice «la máquina sube desde la nuca», eso es lo que se ve). Las frases de números o ideas abstractas siguen con piezas dibujadas. En un tutorial práctico, la mayoría de pasos son «escena». Como mucho ${MAX_REAL_SCENES} escenas por vídeo. Nunca personas famosas, marcas ni logotipos.
+- reparto: en INGLÉS, la descripción visual fija de los personajes que salen en las escenas (edad aproximada, pelo, ropa, rasgos; p. ej. "Barber: man in his 30s, short black beard, black apron. Client: young man with thick brown hair, grey cape"), para que sean los mismos en todas las escenas. Vacío si no hay escenas.
 - Colores con significado: rosa = lo malo (horas, coste, trampa), verde = lo bueno (libertad, sistema, activo), amarillo = «TÚ» o lo que hay que mirar.
 - Textos dentro de las piezas: cortos, en MAYÚSCULAS, máx. 3 palabras.
 - La primera frase nunca es «sigue». Si la última pide compartir o enviar el vídeo, es «avion»; si es otra llamada a la acción (comentar, link de la bio, reservar) o un cierre, usa otra pieza que encaje y NUNCA «avion» ni rótulos de compartir.
@@ -99,6 +100,7 @@ export async function planAnimation(lines: string[], ask?: { topic?: string | nu
   return normalizePlan(
     {
       ganchos: out.ganchos,
+      reparto: out.reparto,
       escenas: out.escenas.map((s) => {
         let detalle: Record<string, unknown> = {};
         try {
