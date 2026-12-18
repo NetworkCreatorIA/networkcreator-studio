@@ -2,11 +2,13 @@
 // deporte, un evento con gente…), el tablero pone un vídeo real a pantalla completa.
 //
 // Orden: 0) biblioteca compartida (lo que ya se bajó o generó para cualquier usuario, gratis),
-// 1) vídeo vertical de Pexels, 2) foto vertical de Pexels, 3) imagen generada por IA
-// (Replicate flux-schnell o, si no, OpenAI). Lo nuevo se guarda en la biblioteca con sus
-// etiquetas para la próxima vez. Pexels e IA tienen tope al mes por usuario (REAL_MONTHLY);
+// 1) vídeo de stock (Pexels y/o Pixabay; vertical primero), 2) foto de stock, 3) imagen generada
+// por IA (Replicate flux-schnell o, si no, OpenAI). Lo nuevo se guarda en la biblioteca con sus
+// etiquetas para la próxima vez. Stock e IA tienen tope al mes por usuario (REAL_MONTHLY);
 // reutilizar de la biblioteca no cuenta.
-// Claves en variables del servidor (PEXELS_API_KEY, REPLICATE_API_TOKEN / OPENAI_API_KEY).
+// Claves en variables del servidor (PEXELS_API_KEY, PIXABAY_API_KEY, REPLICATE_API_TOKEN / OPENAI_API_KEY).
+// Licencias: Pexels y Pixabay permiten usarlos dentro de vídeos sin atribución; no se
+// redistribuyen sueltos (por eso solo viven dentro del render y en el bucket privado).
 //
 // Igual que los sonidos de Pixabay: la biblioteca está en un bucket privado al que solo entra
 // el worker, y los archivos solo se usan dentro del render. Nunca se listan ni se descargan.
@@ -31,6 +33,33 @@ export function pickVideoFile(files) {
   const ok = mp4.filter((f) => f.width <= 1440 && f.height >= 960);
   const pool = ok.length ? ok : mp4;
   return pool.sort((a, b) => Math.abs(a.height - H) - Math.abs(b.height - H))[0] ?? null;
+}
+
+/** Vídeos de Pixabay → candidatos { source, id, duration, url, portrait }. Mejor archivo: el más cercano a 1920 de lado largo. */
+export function pixabayVideos(json) {
+  return (json?.hits ?? []).map((h) => {
+    const files = Object.values(h?.videos ?? {}).filter((f) => f?.url && f.width && f.height);
+    const f = files.sort((a, b) => Math.abs(Math.max(a.width, a.height) - H) - Math.abs(Math.max(b.width, b.height) - H))[0];
+    return f ? { source: 'pixabay', id: `v${h.id}`, duration: Number(h.duration) || 0, url: f.url, portrait: f.height >= f.width } : null;
+  }).filter(Boolean);
+}
+
+/** Vídeos de Pexels → candidatos (solo verticales: los pedimos así). */
+export function pexelsVideos(json) {
+  return (json?.videos ?? []).filter((v) => v && v.height >= v.width).map((v) => {
+    const f = pickVideoFile(v.video_files);
+    return f ? { source: 'pexels', id: `v${v.id}`, duration: Number(v.duration) || 0, url: f.link, portrait: true } : null;
+  }).filter(Boolean);
+}
+
+/** El mejor candidato: no usado, vertical antes que horizontal, y que dure lo bastante. */
+export function pickCandidate(cands, durS, used = new Set()) {
+  const free = (cands ?? []).filter((c) => c && !used.has(`${c.source}:${c.id}`));
+  for (const pool of [free.filter((c) => c.portrait), free]) {
+    if (!pool.length) continue;
+    return pool.find((c) => c.duration >= durS + 0.5) ?? [...pool].sort((a, b) => b.duration - a.duration)[0];
+  }
+  return null;
 }
 
 /** El vídeo de la búsqueda: vertical, no usado ya en otra escena, y si puede ser que dure lo bastante. */
@@ -107,10 +136,10 @@ async function aiImage({ prompt, file, env, fetchImpl }) {
 
 /** Tope al mes por usuario de escenas NUEVAS (reutilizar de la biblioteca no cuenta). */
 export const REAL_MONTHLY = {
-  basico: { pexels: 60, ia: 10 },
-  pro: { pexels: 150, ia: 30 },
+  basico: { stock: 60, ia: 10 },
+  pro: { stock: 150, ia: 30 },
 };
-export const realQuota = (plan) => REAL_MONTHLY[plan] ?? { pexels: 0, ia: 0 };
+export const realQuota = (plan) => REAL_MONTHLY[plan] ?? { stock: 0, ia: 0 };
 
 /** Cuántos vídeos de la biblioteca parecidos bastan para dejar de buscar nuevos en Pexels. */
 export const LIB_ENOUGH = 3;
@@ -163,12 +192,13 @@ export function supabaseLibrary(supabase) {
       const since = new Date();
       since.setUTCDate(1);
       since.setUTCHours(0, 0, 0, 0);
-      const n = async (source) => {
-        const { count } = await supabase.from('studio_scene_assets').select('id', { count: 'exact', head: true })
-          .eq('created_by', userId).eq('source', source).gte('created_at', since.toISOString());
+      const n = async (sources) => {
+        const { count, error } = await supabase.from('studio_scene_assets').select('id', { count: 'exact', head: true })
+          .eq('created_by', userId).in('source', sources).gte('created_at', since.toISOString());
+        if (error) throw error;
         return count ?? 0;
       };
-      return { pexels: await n('pexels'), ia: await n('ia') };
+      return { stock: await n(['pexels', 'pixabay']), ia: await n(['ia']) };
     },
     async fetch(row, file) {
       const { data, error } = await supabase.storage.from(LIB_BUCKET).download(row.storage_path);
@@ -189,7 +219,7 @@ export function supabaseLibrary(supabase) {
 }
 
 /** ¿Hay alguna clave para escenas reales? */
-export const hasRealSource = (env = process.env) => Boolean(env.PEXELS_API_KEY || env.REPLICATE_API_TOKEN || env.OPENAI_API_KEY);
+export const hasRealSource = (env = process.env) => Boolean(env.PEXELS_API_KEY || env.PIXABAY_API_KEY || env.REPLICATE_API_TOKEN || env.OPENAI_API_KEY);
 
 /**
  * Resuelve las escenas reales (board.mjs realScenes) dentro de `dir`.
@@ -204,11 +234,29 @@ export async function resolveReal(wanted, { dir, userId = null, plan = 'none', l
   if (!library && !hasRealSource(env)) return out;
   await mkdir(dir, { recursive: true });
   const quota = realQuota(plan);
-  const spent = library && userId ? await library.counts(userId).catch(() => ({ ...quota })) : { pexels: 0, ia: 0 };
-  const left = { pexels: Math.max(0, quota.pexels - spent.pexels), ia: Math.max(0, quota.ia - spent.ia) };
+  const spent = library && userId ? await library.counts(userId).catch(() => ({ ...quota })) : { stock: 0, ia: 0 };
+  const left = { stock: Math.max(0, quota.stock - spent.stock), ia: Math.max(0, quota.ia - spent.ia) };
   const usedLib = new Set();
   const usedSrc = new Set();
   const pex = env.PEXELS_API_KEY ? { headers: { Authorization: env.PEXELS_API_KEY } } : null;
+  const pxb = env.PIXABAY_API_KEY ? encodeURIComponent(env.PIXABAY_API_KEY) : null;
+  const hasStock = Boolean(pex || pxb);
+  const searchVideos = async (q) => {
+    const [a, b] = await Promise.all([
+      pex ? getJson(fetchImpl, `https://api.pexels.com/videos/search?query=${q}&orientation=portrait&per_page=15`, pex).then(pexelsVideos, () => []) : [],
+      pxb ? getJson(fetchImpl, `https://pixabay.com/api/videos/?key=${pxb}&q=${q}&per_page=20&safesearch=true`).then(pixabayVideos, () => []) : [],
+    ]);
+    return [...a, ...b];
+  };
+  const searchPhotos = async (q) => {
+    const [a, b] = await Promise.all([
+      pex ? getJson(fetchImpl, `https://api.pexels.com/v1/search?query=${q}&orientation=portrait&per_page=10`, pex)
+        .then((j) => (j?.photos ?? []).filter((x) => x?.src?.original).map((x) => ({ source: 'pexels', id: `p${x.id}`, url: `${x.src.original}?auto=compress&cs=tinysrgb&h=2000` })), () => []) : [],
+      pxb ? getJson(fetchImpl, `https://pixabay.com/api/?key=${pxb}&q=${q}&image_type=photo&orientation=vertical&per_page=20&safesearch=true`)
+        .then((j) => (j?.hits ?? []).filter((x) => x?.largeImageURL).map((x) => ({ source: 'pixabay', id: `p${x.id}`, url: x.largeImageURL })), () => []) : [],
+    ]);
+    return [...a, ...b];
+  };
   const remember = async (meta, file) => {
     if (!library) return;
     await library.save({ ...meta, created_by: userId }, file).catch((e) => log(`[escena] no se ha guardado en la biblioteca: ${e?.message ?? e}`));
@@ -245,21 +293,20 @@ export async function resolveReal(wanted, { dir, userId = null, plan = 'none', l
       };
       if (libVideos.length >= LIB_ENOUGH && (await fromLib(libVideos[0]))) continue;
 
-      // 1. Vídeo nuevo de Pexels (dentro del tope).
-      if (pex && left.pexels > 0) {
-        const vs = await getJson(fetchImpl, `https://api.pexels.com/videos/search?query=${q}&orientation=portrait&per_page=15`, pex).catch(() => null);
-        const v = pickVideo((vs?.videos ?? []).filter((x) => !usedSrc.has(`pexels:v${x.id}`)), sc.dur);
+      // 1. Vídeo nuevo de stock (dentro del tope).
+      if (hasStock && left.stock > 0) {
+        const v = pickCandidate(await searchVideos(q), sc.dur, usedSrc);
         if (v) {
-          usedSrc.add(`pexels:v${v.id}`);
+          usedSrc.add(`${v.source}:${v.id}`);
           await mkdir(abs, { recursive: true });
-          const raw = await download(fetchImpl, pickVideoFile(v.video_files).link, path.join(dir, `real-g${sc.gi}.raw`));
+          const raw = await download(fetchImpl, v.url, path.join(dir, `real-g${sc.gi}.raw`));
           const clip = await libraryClip(raw, path.join(dir, `real-g${sc.gi}.mp4`)).finally(() => rm(raw, { force: true }));
-          const clipS = Math.min(LIB_MAX_S, Number(v.duration) || LIB_MAX_S);
+          const clipS = Math.min(LIB_MAX_S, v.duration || LIB_MAX_S);
           if (await useVideo(clip, clipS)) {
-            left.pexels--;
-            await remember({ tags, query: sc.buscar, kind: 'video', source: 'pexels', source_id: `v${v.id}`, duration_s: clipS }, clip);
+            left.stock--;
+            await remember({ tags, query: sc.buscar, kind: 'video', source: v.source, source_id: v.id, duration_s: clipS }, clip);
             await rm(clip, { force: true });
-            log(`[escena] g${sc.gi} «${sc.buscar}»: vídeo nuevo de Pexels ${v.id}`);
+            log(`[escena] g${sc.gi} «${sc.buscar}»: vídeo nuevo de ${v.source} ${v.id}`);
             continue;
           }
         }
@@ -267,17 +314,16 @@ export async function resolveReal(wanted, { dir, userId = null, plan = 'none', l
       // Lo que haya en la biblioteca (vídeo o foto) antes de gastar más.
       if (lib[0] && (await fromLib(lib[0]))) continue;
 
-      // 2. Foto nueva de Pexels.
-      if (pex && left.pexels > 0) {
-        const ps = await getJson(fetchImpl, `https://api.pexels.com/v1/search?query=${q}&orientation=portrait&per_page=10`, pex).catch(() => null);
-        const ph = (ps?.photos ?? []).find((x) => x?.src?.original && !usedSrc.has(`pexels:p${x.id}`));
+      // 2. Foto nueva de stock.
+      if (hasStock && left.stock > 0) {
+        const ph = (await searchPhotos(q)).find((x) => !usedSrc.has(`${x.source}:${x.id}`));
         if (ph) {
-          usedSrc.add(`pexels:p${ph.id}`);
-          const raw = await download(fetchImpl, `${ph.src.original}?auto=compress&cs=tinysrgb&h=2000`, path.join(dir, `real-g${sc.gi}.src`));
+          usedSrc.add(`${ph.source}:${ph.id}`);
+          const raw = await download(fetchImpl, ph.url, path.join(dir, `real-g${sc.gi}.src`));
           await useImage(raw).finally(() => rm(raw, { force: true }));
-          left.pexels--;
-          await remember({ tags, query: sc.buscar, kind: 'image', source: 'pexels', source_id: `p${ph.id}` }, path.join(abs, 'foto.jpg'));
-          log(`[escena] g${sc.gi} «${sc.buscar}»: foto nueva de Pexels ${ph.id}`);
+          left.stock--;
+          await remember({ tags, query: sc.buscar, kind: 'image', source: ph.source, source_id: ph.id }, path.join(abs, 'foto.jpg'));
+          log(`[escena] g${sc.gi} «${sc.buscar}»: foto nueva de ${ph.source} ${ph.id}`);
           continue;
         }
       }
@@ -293,10 +339,10 @@ export async function resolveReal(wanted, { dir, userId = null, plan = 'none', l
           continue;
         }
       }
-      if (!report.motivo) report.motivo = hasRealSource(env) && left.pexels + left.ia === 0 ? 'tope' : 'no_encontradas';
-      log(`[escena] g${sc.gi} «${sc.buscar}»: sin imagen (titular)${left.pexels + left.ia === 0 ? ' · tope del mes' : ''}`);
+      if (!report.motivo) report.motivo = hasRealSource(env) && left.stock + left.ia === 0 ? 'tope' : 'no_encontradas';
+      log(`[escena] g${sc.gi} «${sc.buscar}»: sin imagen (titular)${left.stock + left.ia === 0 ? ' · tope del mes' : ''}`);
     } catch (e) {
-      report.motivo ??= 'no_encontradas';
+      report.motivo ??= /\b402\b/.test(String(e?.message)) ? 'sin_saldo' : 'no_encontradas';
       log(`[escena] g${sc.gi} «${sc.buscar}» sin imagen: ${e?.message ?? e}`);
     }
   }

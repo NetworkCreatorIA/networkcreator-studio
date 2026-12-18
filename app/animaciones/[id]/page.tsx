@@ -27,6 +27,7 @@ const canChat = (r: { status: string; scheduled_for?: string | null }) => ['read
 
 const REAL_WHY: Record<string, string> = {
   sin_claves: 'Las imágenes reales todavía no están activadas en el servidor; en su lugar va el tablero dibujado.',
+  sin_saldo: 'El servicio de imágenes se ha quedado sin saldo; van con el tablero dibujado.',
   tope: 'Has llegado al tope de imágenes nuevas de este mes; las que faltan van con el tablero dibujado.',
   no_encontradas: 'Para algunas escenas no hemos encontrado un vídeo que encaje; van con el tablero dibujado.',
 };

@@ -4,7 +4,7 @@ import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { pickVideo, pickVideoFile, resolveReal, hasRealSource, sceneTags, tagScore, rankLibrary, realQuota } from './stock.mjs';
+import { pickVideo, pickVideoFile, pixabayVideos, pexelsVideos, pickCandidate, resolveReal, hasRealSource, sceneTags, tagScore, rankLibrary, realQuota } from './stock.mjs';
 
 test('Pexels: archivo vertical cerca de 1920 sin 4K, vídeo no repetido y largo', () => {
   const files = [
@@ -37,7 +37,7 @@ test('etiquetas y parecido para reutilizar la biblioteca', () => {
   ];
   assert.deepEqual(rankLibrary(rows, sceneTags('barber fade haircut')).map((r) => r.id), ['v1', 'v2', 'img']);
   assert.deepEqual(rankLibrary(rows, sceneTags('barber fade haircut'), new Set(['v1'])).map((r) => r.id), ['v2', 'img']);
-  assert.deepEqual(realQuota('none'), { pexels: 0, ia: 0 });
+  assert.deepEqual(realQuota('none'), { stock: 0, ia: 0 });
   assert.ok(realQuota('pro').ia > realQuota('basico').ia);
 });
 
@@ -59,7 +59,7 @@ test('lo nuevo se guarda en la biblioteca, el siguiente usuario lo reutiliza gra
     const store = [];
     const library = {
       find: async (tags) => store.filter((r) => r.tags.some((t) => tags.includes(t))),
-      counts: async (uid) => ({ pexels: store.filter((r) => r.created_by === uid && r.source === 'pexels').length, ia: store.filter((r) => r.created_by === uid && r.source === 'ia').length }),
+      counts: async (uid) => ({ stock: store.filter((r) => r.created_by === uid && ['pexels', 'pixabay'].includes(r.source)).length, ia: store.filter((r) => r.created_by === uid && r.source === 'ia').length }),
       fetch: async (r, file) => { await writeFile(file, r.bytes); store.find((x) => x.id === r.id).uses++; return file; },
       save: async (meta, file) => { store.push({ ...meta, id: `a${store.length}`, uses: 1, bytes: await readFile(file) }); },
     };
@@ -90,7 +90,7 @@ test('lo nuevo se guarda en la biblioteca, el siguiente usuario lo reutiliza gra
     assert.equal(store[0].uses, 2);
 
     // Tope del mes: un usuario Básico que ya ha gastado sus búsquedas no baja nada nuevo.
-    for (let i = 0; i < realQuota('basico').pexels; i++) store.push({ id: `x${i}`, tags: ['zz'], kind: 'image', source: 'pexels', created_by: 'u3', uses: 1 });
+    for (let i = 0; i < realQuota('basico').stock; i++) store.push({ id: `x${i}`, tags: ['zz'], kind: 'image', source: 'pexels', created_by: 'u3', uses: 1 });
     calls.length = 0;
     const c = await resolveReal([{ gi: 0, buscar: 'surfing wave', prompt: 'x', dur: 1 }], { dir: path.join(dir, 'c'), userId: 'u3', plan: 'basico', library, env, fetchImpl, log });
     assert.deepEqual(c, {});
@@ -98,4 +98,17 @@ test('lo nuevo se guarda en la biblioteca, el siguiente usuario lo reutiliza gra
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test('Pixabay: candidatos de vídeo, vertical antes que horizontal', () => {
+  const pxb = pixabayVideos({ hits: [
+    { id: 1, duration: 20, videos: { large: { url: 'L1', width: 1920, height: 1080 }, small: { url: 'S1', width: 960, height: 540 } } },
+    { id: 2, duration: 4, videos: { large: { url: 'L2', width: 1080, height: 1920 } } },
+    { id: 3, duration: 9, videos: { large: { url: '', width: 0, height: 0 } } },
+  ] });
+  assert.deepEqual(pxb.map((c) => [c.id, c.url, c.portrait]), [['v1', 'L1', false], ['v2', 'L2', true]]);
+  assert.equal(pickCandidate(pxb, 6).id, 'v2'); // vertical aunque sea corto (se repite en bucle)
+  assert.equal(pickCandidate(pxb, 6, new Set(['pixabay:v2'])).id, 'v1');
+  const pex = pexelsVideos({ videos: [{ id: 9, width: 1080, height: 1920, duration: 12, video_files: [{ link: 'P', file_type: 'video/mp4', width: 1080, height: 1920 }] }] });
+  assert.equal(pickCandidate([...pxb, ...pex], 6).url, 'P'); // vertical y largo gana
 });
